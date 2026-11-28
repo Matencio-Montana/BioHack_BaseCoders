@@ -4,3 +4,6 @@ __pycache__/
 .ipynb_checkpoints/
 # Large intermediate data files (e.g. pseudobulk counts in results/)
 *.parquet
+
+# Analysis outputs (figures, tables, ~2 GB of intermediate data); regenerate with src/data_analysis/
+out/

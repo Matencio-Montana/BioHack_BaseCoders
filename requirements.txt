@@ -12,6 +12,7 @@ h5py>=3.11
 scanpy>=1.10
 python-igraph>=0.11      # graph clustering backend for scanpy
 leidenalg>=0.10          # Leiden clustering
+harmonypy==0.0.10        # batch integration; pinned: newer versions need a C++ build with no Windows wheel
 pyarrow>=16              # fast parquet I/O for intermediate tables
 
 # --- Differential expression (pseudo-bulk per donor) ---
