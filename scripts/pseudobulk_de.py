@@ -8,8 +8,10 @@ Steps:
      Contrasts: CD_inflamed vs Healthy (primary), CD_uninflamed vs Healthy (secondary).
   5. Re-run the primary contrast in the Discovery and Replication cohorts separately,
      to check that each gene's direction replicates.
-  6. Flag genes that should never be targets (mito, ribo, immunoglobulin, ...).
-  7. Write per-group DE tables and a baseline top-100 ranking.
+  6. Flag genes that should never be targets (mito, ribo, immunoglobulin, ...), and
+     separately flag dissociation-stress genes (kept, but marked in `stress_gene`).
+  7. Write per-group DE tables and a baseline top-100 ranking. Pooled-macrophage hits
+     count only if they are also hits in at least one macrophage subtype.
 
 Usage:
   python scripts/pseudobulk_de.py IBDverse_TI_atlas_300k_cells.h5ad [--outdir results/pseudobulk]
@@ -55,13 +57,26 @@ CONTRASTS = [("CD_inflamed", "Healthy"), ("CD_uninflamed", "Healthy")]
 # Genes that are never sensible drug targets, or that are technical/contamination signal.
 EXCLUDE_PATTERNS = {
     "mitochondrial": r"^MT-",
-    "ribosomal": r"^(RPL|RPS|MRPL|MRPS)\d",
-    "immunoglobulin": r"^IG[HKL][VDJC]",
+    "ribosomal": r"^(RPL|RPS|MRPL|MRPS)\d|^RPLP\d$",
+    # V/D/J/C segments (IGKC, IGLC2, ...), heavy-chain constant genes (IGHG1, IGHA1,
+    # IGHM, IGHGP, ...) and JCHAIN: plasma-cell transcripts leaking in as ambient RNA.
+    "immunoglobulin": r"^(IG[HKL][VDJC]|IGH[AGMDE]P?\d*$|JCHAIN$)",
     "haemoglobin": r"^HB[ABDEGMQZ]\d?$",
     "unannotated": r"^(A[CLP]\d{6}\.\d+|LINC\d+|.*-AS\d)$",
     # Epithelial genes that leak into immune/stromal droplets as ambient RNA in gut tissue
     "epithelial_ambient": r"^(DEFA5|DEFA6|REG[134][AB]?|PLA2G2A|OLFM4|FABP[126]|APOA[14]|RBP2)$",
 }
+
+
+# Immediate-early / dissociation-stress genes. Induced by tissue handling and enzymatic
+# digestion, so a shift between conditions can be technical (inflamed biopsies may be
+# handled differently). Some are also genuine inflammatory signalling genes (SOCS3 is a
+# STAT3 target), so they are FLAGGED, not excluded: keep them, but don't lead with them.
+STRESS_GENES = re.compile(
+    r"^(FOS|FOSB|FOSL[12]|JUN|JUNB|JUND|ATF3|EGR[123]|IER[235]|DUSP1|ZFP36|ZFP36L[12]|"
+    r"KLF[246]|NR4A[123]|SOCS3|PPP1R15A|HSPA1[AB]|HSPA6|HSPA8|HSPH1|HSP90AA1|DNAJB1|"
+    r"CYR61|CCN1|BTG2|GADD45[BG]|MCL1|RHOB|CEBPD|SRF)$"
+)
 
 
 def flag_genes(genes: pd.Index) -> pd.Series:
@@ -90,6 +105,10 @@ def build_pseudobulk(h5ad: str):
     )
     for c in ["condition", "sex", "cohort"]:
         donor_meta[c] = donor_meta[c].astype(str)
+    # Age bins are 20..70; centre and scale so the GLM fit is well conditioned
+    # (PyDESeq2 warns when a continuous covariate has mean or SD > 5).
+    age = donor_meta["age"].astype(float)
+    donor_meta["age"] = (age - age.mean()) / age.std()
 
     out = {}
     for gname, labels in GROUPS.items():
@@ -189,17 +208,20 @@ def main():
             n_eff = 1.0 / (1.0 / n_per[ref] + 1.0 / n_per[test])
             res["std_effect"] = res["stat"] / np.sqrt(n_eff)
             res["exclude_reason"] = flag_genes(res.index)
+            res["stress_gene"] = res.index.str.match(STRESS_GENES)
             res = res.sort_values("stat", ascending=False)
             res.to_csv(outdir / f"de_{tag}.csv")
             de_tables[tag] = res
             sig = res["padj"] < PADJ
+            up = sig & (res.log2FoldChange > 0)
             summary_rows.append({
                 "analysis": tag,
                 "n_ref": int(n_per.get(ref, 0)), "n_test": int(n_per.get(test, 0)),
                 "genes_tested": len(res),
-                "sig_up": int((sig & (res.log2FoldChange > 0)).sum()),
+                "sig_up": int(up.sum()),
                 "sig_down": int((sig & (res.log2FoldChange < 0)).sum()),
-                "sig_up_replicating": int((sig & (res.log2FoldChange > 0) & res.get("replicates", True)).sum()),
+                # Replication is only run for the primary contrast; NA elsewhere.
+                "sig_up_replicating": int((up & res["replicates"]).sum()) if "replicates" in res else pd.NA,
             })
             print(f"  {tag}: {summary_rows[-1]}")
 
@@ -210,15 +232,27 @@ def main():
     # Candidate = significantly UP in inflamed vs healthy (something to inhibit),
     # direction replicates in both cohorts, not on the exclusion list.
     # Score per gene = best standardised effect across cell groups (sample-size neutral).
-    cands = []
+    cands = {}
     for tag, res in de_tables.items():
         if "CD_inflamed_vs_Healthy" not in tag:
             continue
         r = res[(res.padj < PADJ) & (res.log2FoldChange > 0) & (res.exclude_reason == "")]
         if "replicates" in r:
             r = r[r.replicates]
-        cands.append(r[["std_effect", "stat", "log2FC_shrunk", "padj"]].assign(group=tag.split("__")[0]))
-    allc = pd.concat(cands).reset_index(names="gene")
+        cands[tag.split("__")[0]] = r[["std_effect", "stat", "log2FC_shrunk", "padj", "stress_gene"]]
+
+    # Macrophages_all pools subtypes, so part of its signal is the inflamed tissue's shift
+    # from resident to monocyte-derived macrophages (composition), not a within-cell change.
+    # Keep a pooled hit only if it is also a replicating up-hit in at least one subtype.
+    subtype_hits = set().union(*(set(r.index) for g, r in cands.items()
+                                 if g.startswith("Macrophages_") and g != "Macrophages_all"))
+    if "Macrophages_all" in cands:
+        pooled = cands["Macrophages_all"]
+        cands["Macrophages_all"] = pooled[pooled.index.isin(subtype_hits)]
+        print(f"\nMacrophages_all: kept {len(cands['Macrophages_all'])} of {len(pooled)} "
+              "pooled hits that are also hits in a macrophage subtype")
+
+    allc = pd.concat([r.assign(group=g) for g, r in cands.items()]).reset_index(names="gene")
     best = allc.sort_values("std_effect", ascending=False).drop_duplicates("gene")
     best = best.head(100).reset_index(drop=True)
     best.insert(0, "rank", np.arange(1, len(best) + 1))
