@@ -1,0 +1,50 @@
+# IBD target discovery - Helical BioHack
+# Python 3.12, Windows, installed with pip.
+# Foundation models (Geneformer, etc.) run on the Helical platform via MCP,
+# so the `helical` package is NOT needed locally.
+
+# --- Core data / single-cell ---
+numpy>=1.26
+pandas>=2.2
+scipy>=1.13
+anndata>=0.10
+h5py>=3.11
+scanpy>=1.10
+python-igraph>=0.11      # graph clustering backend for scanpy
+leidenalg>=0.10          # Leiden clustering
+pyarrow>=16              # fast parquet I/O for intermediate tables
+
+# --- Differential expression (pseudo-bulk per donor) ---
+pydeseq2>=0.4            # DESeq2 in Python, the honest DE baseline
+decoupler>=2.0           # pseudo-bulk aggregation + pathway / TF activity
+omnipath>=1.0            # prior-knowledge resources used by decoupler
+statsmodels>=0.14        # GLMs, multiple-testing correction
+
+# --- Gene sets / annotation ---
+gseapy>=1.1              # GSEA / Enrichr for pathway coverage checks
+requests>=2.32           # Open Targets / Ensembl REST queries (druggability, IBD evidence)
+
+# --- Machine learning ---
+scikit-learn>=1.5
+lightgbm>=4.3            # gradient boosting for target ranking
+umap-learn>=0.5          # UMAP on Helical embeddings
+
+# --- Deep learning ---
+# The PyPI wheel already uses the GPU on:
+#   - macOS Apple Silicon (M1-M4)  -> "mps" backend
+#   - Linux + NVIDIA               -> CUDA build
+# On Windows, PyPI only ships the CPU build. For an NVIDIA GPU, install torch FIRST from the
+# PyTorch index, then run `pip install -r requirements.txt` (torch is then already satisfied):
+#   pip install torch --index-url https://download.pytorch.org/whl/cu126
+# (cu126 still supports older Pascal cards such as the MX350; newer cu128+ builds do not.)
+# Pick the device in code with: cuda -> mps -> cpu (see src/device.py).
+torch>=2.3
+
+# --- Visualisation ---
+matplotlib>=3.8
+seaborn>=0.13
+
+# --- Notebook / utilities ---
+jupyterlab>=4.2
+ipykernel>=6.29
+tqdm>=4.66
