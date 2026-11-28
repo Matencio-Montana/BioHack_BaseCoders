@@ -4,3 +4,4 @@ __pycache__/
 .ipynb_checkpoints/
 # Large intermediate data files (e.g. pseudobulk counts in results/)
 *.parquet
+.env
