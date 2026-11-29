@@ -12,3 +12,6 @@ results/
 
 # Analysis outputs (figures, tables, ~2 GB of intermediate data); regenerate with src/data_analysis/
 out/
+
+#csv files for submission
+submissions
