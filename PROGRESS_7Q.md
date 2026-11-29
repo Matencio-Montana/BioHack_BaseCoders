@@ -16,4 +16,9 @@ Facts checked on disk (use them, do not re-explore):
 - `features.csv` `ko_z` already keeps only (gene, cell type) pairs with `source` in {de, progeny}; low power and artefacts set to 0.
 - 09:35 London: sub-agent A launched (`src/pipeline/run_7q.py`, Q1–Q5, box → 10:10). Sub-agent B launched in draft-only mode (`src/pipeline/report_7q.py`, runs after A, box → 10:25). Main runs `compare.py` once A finishes.
 
-Next action: wait for A; then run `compare.py` on anchored / free / reordered lists (stdout → `out/pipeline/compare_*.txt`), then tell B to run.
+- 09:42 London: A done (full version, no fallback; 60 s run + ablation). 93 positives, OOF AUROC 0.842; ablation: DE-only 0.718, no Q4 0.757, no Q1 0.863, no Q2 0.872. 10 swaps used (`out/pipeline/swaps.csv`); A added an "approved incoming first" rule (NCBP2), logged in `out/pipeline/CHANGELOG.md`. OSMR rank 29 (score 0.998, H 0.79, A 0.97, ko_z 6.74).
+- 09:44: `compare.py` → `out/pipeline/compare_{anchored,free,reordered}.txt`. Anchored vs submission 1: approved 18 vs 17, Phase 3+ 38 vs 37, genetics-only 50 vs 50, approved NDCG 0.813 vs 0.732, KEGG 16 vs 18 (lost IL13, IL1B, STAT1; gained IFNG). Free: 18 / 37 / 51, NDCG 0.813, overlap 78. Reordered: 17 / 37 / 50, NDCG 0.792.
+- **Decision rule → ANCHORED list** (passes default; free loses 1 Phase 3+ vs anchored, so it does not beat it on two recalls with no loss).
+- B's first run (09:41) happened while A was running → void; B told to re-run on final tables (box 10:25).
+
+Next action: wait for B; then write `reports/pipeline_7q/rationale.md` (≤ 450 words) and `MORNING.md`.
