@@ -21,4 +21,10 @@ Facts checked on disk (use them, do not re-explore):
 - **Decision rule → ANCHORED list** (passes default; free loses 1 Phase 3+ vs anchored, so it does not beat it on two recalls with no loss).
 - B's first run (09:41) happened while A was running → void; B told to re-run on final tables (box 10:25).
 
-Next action: wait for B; then write `reports/pipeline_7q/rationale.md` (≤ 450 words) and `MORNING.md`.
+- 09:48: B done (re-run on final tables; 100 cards; example target = OSMR by the automatic rule, runner-up NFKBIA; no theme < 3 genes; sensitivity median 83 vs free / 78 vs anchored; A on unlabeled KEGG 0.858 vs H alone 0.954).
+- 09:50: rationale `reports/pipeline_7q/rationale.md` (445 words) and `MORNING.md` written.
+- Optional scGPT step skipped: the Helical MCP is not authenticated in this session.
+
+**VERDICT: submit `submissions/submission_v2_anchored.csv` + `reports/pipeline_7q/rationale.md`** (rule default; risk: KEGG 16 vs 18, PTPN2/IL1B/IL13 out). Zero-risk alternative: `submission_v2_sub1_reordered.csv`. See `MORNING.md`.
+
+Next action: none; the team submits and records the video.
