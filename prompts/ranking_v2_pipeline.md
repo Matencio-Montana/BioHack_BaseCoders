@@ -77,10 +77,13 @@ eval/                            frozen evaluation sets, read only by q7
 3. **Cell-type specificity:**
    - max mean CPM in the focus labels ÷ mean CPM over all atlas labels, computed on the raw atlas;
    - also record the label where the gene is highest. This is what lets Q4 recognise targets that live outside the focus cells (endothelium for MADCAM1, T cells for IL23R).
-4. **Foundation-model check (Helical):**
+4. **Foundation-model check (Helical): already done. Reuse `reports/helical/ASSETS.md` and do not re-run it.**
    - **Model selection criterion, with no target labels:** separation of healthy vs inflamed on held-out donors **and** of CD_uninflamed vs CD_inflamed.
    - **Confound test:** if a model separates only Healthy vs inflamed, it has learned the sample series. Report it and do not use it.
-   - **Run:** embed about 3k CD_uninflamed cells with J's fine-tuned model (small credit cost).
+   - **Done on 2026-11-29:** within-CD fine-tuned Geneformer `gf12L_IBD_withinCD_fibromacro_4class` v1.
+     - On 21 unseen CD donors: cell AUC 0.60 and donor AUC 0.68 in fibroblasts, against 0.55 and 0.62 zero-shot.
+     - Healthy donors fall on the uninflamed side, so the confound test passes.
+     - Embeddings: `out/RankingV2/helical/emb_*`. Metrics: `reports/helical/model_quality.csv`.
 
 **Output:** `q1_gene.parquet` with `state_marker`, `specificity`, `top_label`, `top_label_compartment`; also `q1_states.csv` and `q1_model_selection.csv`.
 
@@ -119,6 +122,12 @@ eval/                            frozen evaluation sets, read only by q7
 | **Helical budget** | 2.31 credits left |
 
 **Methods**
+0. **Already built, reuse first** (`reports/helical/ASSETS.md`): a knockout screen with the within-CD fine-tuned model and zero-shot Geneformer.
+   - **Scope:** 219 rule-selected genes, 15 matched nulls, held-out donors, axis inflamed → uninflamed.
+   - **Fibroblasts:** 41 of 118 genes with z > 2, against 0 of 15 nulls; zero-shot agrees (Spearman 0.64).
+   - **Macrophages:** 4 of 119.
+   - **Files:** `reports/helical/ko_scores*.csv` and `screen_genes.csv`. Use only pairs whose `source` is `de` or `progeny`; positive controls would leak the label.
+   - **Next, if credits and time allow:** scGPT on the same screen dataset `a4fc26b5` (about 0.65 credits), for a two-model consensus.
 1. **In-silico knockout score**, reusing J's fine-tuned screens:
    - z against matched nulls;
    - the artefact filter from `rank_perturbations.py` (rank-encoding artefacts, `low_power`);
