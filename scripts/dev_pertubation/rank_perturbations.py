@@ -1,7 +1,7 @@
 """Rank in-silico knockout results and compare them with the DESeq2 baseline.
 
 Reads the per-screen scores written by score_knockouts.py (it does not rerun it), plus
-candidates.csv and the pseudobulk baseline_top100.csv, and writes:
+pertubation_candidates.csv and the pseudobulk baseline_top100.csv, and writes:
 
   model_vs_deseq.csv                    every scored gene, with model rank, DE rank, tier
   model_top100_<screen>.csv             top 100 per screen, with scores and tier
@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import hypergeom, spearmanr
 
-# screen name in scores_<screen>.csv -> cell_type label in candidates.csv
+# screen name in scores_<screen>.csv -> cell_type label in pertubation_candidates.csv
 SCREENS = {"Fibroblasts": "Fibroblasts", "Macrophages_CD163_hi": "Macrophages"}
 
 ARTIFACT_GENES = {"B2M", "FTH1", "SAT1", "ACTB", "FTL", "TMSB4X", "S100A11"}
@@ -70,7 +70,7 @@ def score_screen(scores: pd.DataFrame, cands: pd.DataFrame) -> pd.DataFrame:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scores-dir", default="results/perturbation")
-    ap.add_argument("--candidates", default="candidates.csv")
+    ap.add_argument("--candidates", default="pertubation_candidates.csv")
     ap.add_argument("--baseline", default="results/pseudobulk/baseline_top100.csv")
     ap.add_argument("--out-dir", default="results/perturbation")
     ap.add_argument("--top", type=int, default=100)

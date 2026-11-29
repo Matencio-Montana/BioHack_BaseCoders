@@ -23,7 +23,7 @@ LABEL_COL, COND_COL, DONOR_COL = "label", "condition", "individual_id"
 REF_COND, CTRL_COND = "Healthy", "CD_inflamed"
 
 SCREENS = {
-    # name: (obs label, cell_type in candidates.csv, DE table group used to pick nulls)
+    # name: (obs label, cell_type in pertubation_candidates.csv, DE table group used to pick nulls)
     "Fibroblasts": ("Fibroblasts", "Fibroblasts", "Fibroblasts"),
     "Macrophages_CD163_hi": ("Macrophages CD163-hi", "Macrophages", "Macrophages_CD163_hi"),
 }
@@ -74,7 +74,7 @@ def pick_nulls(cand_det: pd.Series, pool_det: pd.Series, n: int, rng) -> list:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("h5ad")
-    ap.add_argument("--candidates", default="candidates.csv")
+    ap.add_argument("--candidates", default="pertubation_candidates.csv")
     ap.add_argument("--de-dir", default="results/pseudobulk")
     ap.add_argument("--outdir", default="results/perturbation")
     ap.add_argument("--n-ref", type=int, default=500)
