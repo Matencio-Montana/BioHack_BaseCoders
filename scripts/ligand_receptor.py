@@ -34,8 +34,9 @@ Order of operations for the list (nothing in the existing ranking is reordered):
                  promotes genes that were already closest to the list
        lr_score  eligible LR genes by pair score alone; this admits genes the existing
                  corroboration rule held back (no human evidence, one atlas line)
-  3. If there are more eligible LR genes than freed slots, the extras replace the bottom of the
-     list, up to --max-add additions in total. The top 20 are never touched.
+  3. By default LR adds exactly as many genes as the filter freed, so no gene of the existing
+     ranking is displaced. Only if --max-add is set above that do extra LR genes replace the bottom
+     of the list. The top 20 are never touched.
   4. If there are fewer, the remaining slots go to the next eligible genes of the existing ranking.
   New genes are placed at the bottom of the list. LR is never used as a filter.
 
@@ -43,8 +44,8 @@ Outputs (results/lr/; nothing existing is overwritten):
   lr_pairs.csv          every qualifying pair, both directions, with scores and empirical p
   lr_gene_support.csv   per gene: best supported pair and every eligibility check
   lr_controls.md        positive controls, null, cohort agreement
-  Submission_LR_by_<order>.csv   rank,gene: the filtered + filled list
-  changes_by_<order>.md          what left, what entered, and why
+  Submission_LR_<tag>.csv   rank,gene: the filtered + filled list
+  changes_<tag>.md          what left, what entered, and why
 """
 import argparse
 import re
@@ -167,17 +168,22 @@ def shuffle_within_bins(eff, bins, rng):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--list", default=str(RES / "combined/Submission_1.csv"))
-    ap.add_argument("--max-add", type=int, default=5, help="cap on LR-led additions (suggested range 5-10)")
+    ap.add_argument("--max-add", type=int, default=None,
+                    help="cap on LR-led additions (default: the number of slots the filter freed)")
+    ap.add_argument("--family-rule", action="store_true", help="passed to the expression filter")
+    ap.add_argument("--tag", default=None, help="suffix of the output files (default: by_<order>)")
     ap.add_argument("--order", choices=["ranking", "lr_score"], default="ranking",
                     help="which eligible LR genes go first (see module docstring)")
     args = ap.parse_args()
     rng = np.random.default_rng(SEED)
 
     det = pd.read_csv(RES / "expression_filter/detection.csv", index_col="gene")
-    dec = pd.read_csv(RES / "expression_filter/filter_decisions.csv")
     allc = pd.read_csv(RES / "combined/combined_all.csv", index_col="gene")
     prior = pd.read_csv(RES / "combined/prior_ibd/prior_targets_ibd.csv", index_col="symbol")
     s1 = pd.read_csv(args.list).sort_values("rank")["gene"].tolist()
+    info = ef.clinical_info()
+    dec = ef.decide(s1, det, prior, info, args.family_rule)
+    tag = args.tag or f"by_{args.order}"
     genes = det.index
     pairs = load_pairs(genes)
     sc = Scorer(pairs, genes)
@@ -311,8 +317,9 @@ def main():
     else:   # ties (both genes of one pair) broken by the existing ranking
         e = e.assign(_cr=e["combined_rank"].fillna(np.inf)).sort_values(["pair_score", "_cr"], ascending=[False, True])
     elig = e.index.tolist()
-    lr_add = elig[:args.max_add]
     freed = len(removed)
+    max_add = freed if args.max_add is None else args.max_add
+    lr_add = elig[:max_add]
     dropped_bottom = []
     if len(lr_add) > freed:
         n_drop = len(lr_add) - freed
@@ -327,16 +334,16 @@ def main():
                 break
             if g in base or g in lr_add or g in removed:
                 continue
-            if ef.decide([g], det, prior)["decision"].iloc[0] != "REMOVE":
+            if ef.decide([g], det, prior, info, args.family_rule)["decision"].iloc[0] != "REMOVE":
                 fill.append(g)
     add = sorted(fill + lr_add, key=lambda g: (allc["combined_rank"].get(g, np.inf), -gs["pair_score"].get(g, 0)))
     final = base + add
     assert len(final) == len(s1) and len(set(final)) == len(final)
     assert final[:PROTECT_TOP] == s1[:PROTECT_TOP], "top 20 changed"
     assert all(g in det.index for g in final)
-    recheck = ef.decide(final, det, prior)
+    recheck = ef.decide(final, det, prior, info, args.family_rule)
     assert not (recheck["decision"] == "REMOVE").any(), "a final gene fails the expression filter"
-    out_csv = OUT / f"Submission_LR_by_{args.order}.csv"
+    out_csv = OUT / f"Submission_LR_{tag}.csv"
     pd.DataFrame({"rank": range(1, len(final) + 1), "gene": final}).to_csv(out_csv, index=False)
 
     # ----------------------------------------------------------------- reports
@@ -354,7 +361,7 @@ def main():
           "| old rank | gene | reason |", "|---|---|---|"]
     ch += [f"| {int(r['rank'])} | {r['gene']} | {r['reason']} |" for _, r in dec[dec["decision"] == "REMOVE"].iterrows()]
     ch += ["", "Kept as exempt: " + "; ".join(f"{r['gene']} ({r['reason']})" for _, r in dec[dec["decision"] == "keep (exempt)"].iterrows()),
-           "", f"## 2. Added on LR evidence ({len(lr_add)}; cap {args.max_add})", "",
+           "", f"## 2. Added on LR evidence ({len(lr_add)}; cap {max_add})", "",
            "| new rank | gene | role (cell) | best strong pair | pair score | p vs null | own DE | detected | clinical / genetics | old combined rank |",
            "|---|---|---|---|---|---|---|---|---|---|"]
     ch += [lr_line(g) for g in lr_add]
@@ -366,12 +373,12 @@ def main():
            "", f"## 4. Filled from the existing ranking ({len(fill)})", "",
            ", ".join(f"{g} (was #{int(allc.at[g, 'combined_rank'])})" for g in fill) or "none",
            "", "## Eligible LR genes not used (over the cap)", "",
-           ", ".join(f"{g} ({gs.at[g, 'pair']}, score {gs.at[g, 'pair_score']:.2f})" for g in elig[args.max_add:]) or "none",
+           ", ".join(f"{g} ({gs.at[g, 'pair']}, score {gs.at[g, 'pair_score']:.2f})" for g in elig[max_add:]) or "none",
            "", "## Checks", "",
            f"- {len(final)} unique genes, ranks 1-{len(final)}; all in the atlas; none fails the expression filter",
            f"- top {PROTECT_TOP} identical to the input list",
            f"- genes shared with the input list: {len(set(final) & set(s1))}"]
-    (OUT / f"changes_by_{args.order}.md").write_text("\n".join(ch) + "\n")
+    (OUT / f"changes_{tag}.md").write_text("\n".join(ch) + "\n")
 
     in_list_sup = gs[gs["in_list"]]
     ctl = ["# LR analysis: controls", "",

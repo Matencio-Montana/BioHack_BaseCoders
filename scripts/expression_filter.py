@@ -8,19 +8,27 @@ Step B  Filter decisions for the list (default: results/combined/Submission_1.cs
 Rule
   FAIL    the gene is detected in < FOCUS_MIN_PCT % of inflamed cells in every focus group
           (fibroblasts and the four macrophage labels).
-  EXEMPT  a failing gene is kept (and flagged) if BOTH hold:
-            - it is the target of an approved or Phase 3 IBD drug (prior c_clinical >= EXEMPT_CLIN), and
-            - it is detected in >= EXEMPT_ANY_PCT % of cells of at least one atlas cell type,
-              i.e. the cell the drug acts on is present in the tissue even if it is not a focus cell.
+  EXEMPT  a failing gene is kept (and flagged) if it is the target of
+            - an approved IBD drug (prior c_clinical >= APPROVED_CLIN), or
+            - a Phase 3 IBD drug whose Phase 3 stage is confirmed by an IBD registry trial
+              (an Amass trial-drug link at Phase 3). Open Targets' stage alone is not enough: it
+              can reflect a Phase 3 trial in another disease.
+          The drug may act on a cell type that is rare in biopsies, so low detection is not disqualifying.
   REMOVE  fails and is not exempt.
+  --family-rule (optional, off by default): an exempt gene loses the exemption if its clinical credit
+          comes from a drug with several targets (a paralogue family or a complex) and this member
+          is detected in < FAMILY_ANY_PCT % of cells of every atlas cell type. The other members keep
+          the credit.
 
 Nothing existing is overwritten. Outputs go to results/expression_filter/:
   detection.csv          one row per gene
   filter_decisions.csv   one row per list gene: detection, clinical score, decision, reason
+                         (filter_decisions_family_rule.csv with --family-rule)
 
 Usage (repo root, venv active):
   python scripts/expression_filter.py [--h5ad IBDverse_TI_atlas_300k_cells.h5ad]
                                       [--list results/combined/Submission_1.csv] [--rebuild]
+                                      [--family-rule]
 """
 import argparse
 from pathlib import Path
@@ -33,8 +41,9 @@ RES = REPO / "results"
 OUT = RES / "expression_filter"
 
 FOCUS_MIN_PCT = 1.0      # fail below this in every focus group (inflamed cells)
-EXEMPT_CLIN = 0.8        # approved (1.0) or Phase 3 (0.8) IBD drug target
-EXEMPT_ANY_PCT = 1.0     # and detected in >= this % of some atlas cell type
+APPROVED_CLIN = 0.9      # approved IBD drug target (prior c_clinical 1.0)
+PHASE3_CLIN = 0.8        # Phase 3 IBD drug target (prior c_clinical 0.8)
+FAMILY_ANY_PCT = 1.0     # --family-rule: a family member must reach this % in some atlas cell type
 FLAG_PCT = 5.0           # 1-5 %: kept, reported as "low in focus cells"
 
 FOCUS = {
@@ -103,7 +112,23 @@ def build_detection(h5ad):
     return d.round(4), floor
 
 
-def decide(genes, det, prior):
+def clinical_info():
+    """From the prior's drug audit: which genes have a registry-confirmed Phase 3 IBD trial, each
+    gene's registry trials (for the reason text), and how many targets each drug has."""
+    aud = pd.read_csv(RES / "prior_evidence/v2/drug_mechanism_audit.csv")
+    aud["tlist"] = aud["targets"].fillna("").str.split(";")
+    am = aud[aud["source"] == "Amass"]
+    registry_ph3 = {g for t in am.loc[am["stage"] == "PHASE3", "tlist"] for g in t if g}
+    trials = {}
+    for _, r in am.iterrows():
+        for g in r["tlist"]:
+            if g:
+                trials.setdefault(g, []).append(f"{r['drug'].title()} {r['stage'].replace('PHASE', 'Phase ')} ({r['evidence']})")
+    n_targets = aud.groupby(aud["drug"].str.upper())["n_targets"].max().to_dict()
+    return {"registry_ph3": registry_ph3, "trials": trials, "n_targets": n_targets}
+
+
+def decide(genes, det, prior, info, family_rule=False):
     rows = []
     for rank, g in enumerate(genes, start=1):
         if g not in det.index:
@@ -111,23 +136,34 @@ def decide(genes, det, prior):
             continue
         fmax, amax = det.at[g, "focus_max_pct_infl"], det.at[g, "anylabel_max_pct"]
         clin = float(prior["c_clinical"].get(g, 0.0))
+        src = str(prior["clinical_source"].get(g, "")).split(":")
+        drug = src[1] if len(src) > 2 else ""
         fail = fmax < FOCUS_MIN_PCT
-        exempt = fail and clin >= EXEMPT_CLIN and amax >= EXEMPT_ANY_PCT
+        approved = clin >= APPROVED_CLIN
+        ph3 = clin >= PHASE3_CLIN and g in info["registry_ph3"]
+        exempt = fail and (approved or ph3)
+        family_out = (family_rule and exempt and info["n_targets"].get(drug.upper(), 1) > 1
+                      and amax < FAMILY_ANY_PCT)
         if not fail:
             decision = "keep"
             reason = "low in focus cells (1-5%), kept" if fmax < FLAG_PCT else ""
-        elif exempt:
+        elif exempt and not family_out:
             decision = "keep (exempt)"
-            reason = (f"< {FOCUS_MIN_PCT:g}% in focus cells, but approved/Phase 3 target detected in "
-                      f"{amax:.1f}% of {det.at[g, 'anylabel_top']}")
+            reason = (f"< {FOCUS_MIN_PCT:g}% in focus cells; kept as "
+                      f"{'an approved' if approved else 'a registry-confirmed Phase 3'} IBD target ({drug.title()}); "
+                      f"highest detection {amax:.1f}% in {det.at[g, 'anylabel_top']}")
         else:
             decision = "REMOVE"
-            why = []
-            if clin < EXEMPT_CLIN:
-                why.append(f"no approved/Phase 3 IBD drug (clinical {clin:.2f})")
-            if amax < EXEMPT_ANY_PCT:
-                why.append(f"< {EXEMPT_ANY_PCT:g}% in every atlas cell type (max {amax:.2f}%)")
-            reason = f"< {FOCUS_MIN_PCT:g}% in focus cells; " + "; ".join(why)
+            reason = f"< {FOCUS_MIN_PCT:g}% in focus cells; "
+            reg = "; ".join(info["trials"].get(g, [])) or "none"
+            if family_out:
+                reason += (f"credit comes from {drug.title()}, which has {int(info['n_targets'][drug.upper()])} targets, "
+                           f"and this member is < {FAMILY_ANY_PCT:g}% in every atlas cell type (max {amax:.2f}%)")
+            elif clin >= PHASE3_CLIN:
+                reason += (f"Open Targets lists Phase 3 ({drug.title()}), but no Phase 3 IBD registry trial confirms it. "
+                           f"Registry trials: {reg}")
+            else:
+                reason += f"no approved or Phase 3 IBD drug (clinical {clin:.2f}). Registry trials: {reg}"
         rows.append({"rank": rank, "gene": g, "focus_max_pct_infl": fmax, "focus_best": det.at[g, "focus_best"],
                      "anylabel_max_pct": amax, "anylabel_top": det.at[g, "anylabel_top"],
                      "n_labels_ge10pct": int(det.at[g, "n_labels_ge10pct"]), "c_clinical": clin,
@@ -140,6 +176,8 @@ def main():
     ap.add_argument("--h5ad", default=str(REPO / "IBDverse_TI_atlas_300k_cells.h5ad"))
     ap.add_argument("--list", default=str(RES / "combined/Submission_1.csv"))
     ap.add_argument("--rebuild", action="store_true", help="recompute detection.csv from the h5ad")
+    ap.add_argument("--family-rule", action="store_true",
+                    help="also remove undetected members of a multi-target drug's target family")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -153,15 +191,15 @@ def main():
 
     prior = pd.read_csv(RES / "combined/prior_ibd/prior_targets_ibd.csv", index_col="symbol")
     genes = pd.read_csv(args.list).sort_values("rank")["gene"].tolist()
-    dec = decide(genes, det, prior)
-    dec.to_csv(OUT / "filter_decisions.csv", index=False)
+    dec = decide(genes, det, prior, clinical_info(), args.family_rule)
+    dec.to_csv(OUT / f"filter_decisions{'_family_rule' if args.family_rule else ''}.csv", index=False)
 
     low = dec[dec["focus_max_pct_infl"] < FLAG_PCT]
     print(f"\n{len(genes)} genes in {args.list}")
     print(f"detected in < {FLAG_PCT:g}% of inflamed cells in every focus group: {len(low)}")
     print(f"detected in < {FOCUS_MIN_PCT:g}% (fail): {int((dec['focus_max_pct_infl'] < FOCUS_MIN_PCT).sum())}")
-    cols = ["rank", "gene", "focus_max_pct_infl", "anylabel_max_pct", "anylabel_top", "c_clinical", "decision", "reason"]
-    print(dec.loc[dec["focus_max_pct_infl"] < FOCUS_MIN_PCT, cols].to_string(index=False))
+    for _, r in dec[dec["focus_max_pct_infl"] < FOCUS_MIN_PCT].iterrows():
+        print(f"  #{int(r['rank'])} {r['gene']}: {r['decision']}. {r['reason']}")
     print("\nREMOVE:", ", ".join(dec.loc[dec["decision"] == "REMOVE", "gene"]) or "none")
     print("kept as exempt:", ", ".join(dec.loc[dec["decision"] == "keep (exempt)", "gene"]) or "none")
 
