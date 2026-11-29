@@ -7,9 +7,9 @@ Started 04:32 Paris clock.
 |---|---|---|
 | Setup (branch, prompts) | done 04:32 | commit 07c9e09 |
 | P4 Helical track (background sub-agent) | in progress (started 04:35) | `out/RankingV2/helical/`; run IDs below |
-| P1 v2-lite list + compare.py | in progress (started 04:36) | `05_annotations.py` done (128 drugs, 77 with ATC; 3,657 ligand-receptor pairs), `10_features.py` done (33.8k genes x 36 features; disease states by rule F2 F3 F12 M6 M13), `15_human_evidence.py` done (ATC rule stripped 81 genes, complex rule 4, IL17A/IL17RA negative), `20_score.py` running, `30_select.py` + `compare.py` written |
+| P1 v2-lite list + compare.py | done 04:47 | `src/ranking_v2/` 05→10→15→20→30, `compare.py`. `submissions/submission_v2.csv` (git-ignored folder; tracked copy in `reports/ranking_v2/`). Logistic A: OOF AUROC 0.847 on clinical labels, 0.859 on unlabeled KEGG genes. LightGBM 0.57 (overfits 93 positives), so A = logistic only. Provisional compare vs v1 and J v5 (no submission-1 CSV yet): approved 18 vs 17/11, phase3+ 37 vs 32/16, genetics-only 51 vs 42/54, approved NDCG 0.81 vs 0.75/0.42 → strict best-of rule says KEEP (genetics-only −3 vs J); decide with the real CSV |
 | P2 rationale v2 | todo | `submissions/rationale_v2.md`, `submissions/rationale_v2_for_submission1.md` |
-| P3 Q7 report + example target | todo | `out/RankingV2/report.md` |
+| P3 Q7 report + example target | in progress (started 04:50) | `out/RankingV2/report.md` |
 | P5 deck skeleton | todo | Slides artifact |
 | P6 MORNING.md + push | todo | |
 
@@ -19,4 +19,4 @@ Started 04:32 Paris clock.
 
 ## Next action
 
-Finish `20_score.py`, run `30_select.py` and `compare.py`, then P2 rationale. Order to re-run P1: 05 -> 10 -> 15 -> 20 -> 30 -> compare.
+Finish `40_report.py` (running), then P2 rationale (`reports/ranking_v2/rationale_v2.md` + `rationale_v2_for_submission1.md`, copies in `submissions/`). When the Helical sub-agent delivers `out/RankingV2/helical/ko_scores_best.csv`, re-run 10 → 15 → 20 → 30 → 40 → compare.
