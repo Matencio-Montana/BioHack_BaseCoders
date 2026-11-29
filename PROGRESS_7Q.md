@@ -13,4 +13,7 @@ Facts checked on disk (use them, do not re-explore):
 - `src/ranking_v2/20_score.py` (cross-fit logistic, score formula, artefact regex) and `30_select.py` (corroboration, not-expressed filter, approved guarantee, MMR, themes; GO cache in `out/RankingV2/cache/go_bp_2023.json`) are the code to reuse.
 - `compare.py --submitted Submission_1_actually_submited.csv --v2 <list>` overwrites `out/RankingV2/compare_report.md`: save stdout per list.
 
-Next action: launch sub-agent A to write and run `src/pipeline/run_7q.py` (Q1–Q5, anchored + free lists).
+- `features.csv` `ko_z` already keeps only (gene, cell type) pairs with `source` in {de, progeny}; low power and artefacts set to 0.
+- 09:35 London: sub-agent A launched (`src/pipeline/run_7q.py`, Q1–Q5, box → 10:10). Sub-agent B launched in draft-only mode (`src/pipeline/report_7q.py`, runs after A, box → 10:25). Main runs `compare.py` once A finishes.
+
+Next action: wait for A; then run `compare.py` on anchored / free / reordered lists (stdout → `out/pipeline/compare_*.txt`), then tell B to run.
