@@ -2,8 +2,8 @@
 <p class="eyebrow">MODEL USE</p>
 <h2>Foundation models where they add information</h2>
 <div class="row">
-<div class="card" style="--i:0"><p class="tag">HELICAL · GENEFORMER FINE-TUNED WITHIN CROHN’S</p><p class="body">Labels: uninflamed vs inflamed, one sample series, so the confound cannot leak into the model.</p><p class="num"><span class="tbd">[TBD]</span></p><p class="body">held-out-donor separation</p></div>
-<div class="card" style="--i:1"><p class="tag">HELICAL · IN-SILICO KNOCKOUT</p><p class="body">219 genes chosen by a generic rule; each deleted in inflamed cells, scored toward the uninflamed state against matched null genes.</p><p class="num"><span class="tbd">[TBD]</span></p><p class="body">genes with z &gt; 2</p></div>
+<div class="card" style="--i:0"><p class="tag">HELICAL · GENEFORMER FINE-TUNED WITHIN CROHN’S</p><p class="body">Labels: uninflamed vs inflamed, one sample series, so the confound cannot leak into the model.</p><p class="num">0.51</p><p class="body">held-out-donor AUC: the embedding does not yet separate inflamed from uninflamed cells, and we say so</p></div>
+<div class="card" style="--i:1"><p class="tag">HELICAL · IN-SILICO KNOCKOUT</p><p class="body">219 genes chosen by a generic rule; each deleted in inflamed cells, scored toward the uninflamed state against matched null genes.</p><p class="num">41 / 118</p><p class="body">fibroblast genes with z &gt; 2, vs 0 of 15 null genes; zero-shot agrees (ρ 0.64). Macrophages: 4 of 119.</p></div>
 <div class="card hl" style="--i:2"><p class="tag">TARGET-LIKENESS MODEL A</p><p class="body">Cross-fitted logistic model trained on 93 clinically validated genes, scoring all 35,121 genes.</p><p class="num" style="color:#F2A56B;">0.85</p><p class="body">out-of-fold AUROC; 0.86 on KEGG IBD genes never used as labels</p></div>
 </div>
 <aside>We report what did not work: LightGBM overfit the 93 positives (AUROC 0.57) and was dropped; a previous knockout screen recovered known targets only modestly (AUC about 0.55). The within-Crohn’s fine-tune is our answer to the confound.</aside>

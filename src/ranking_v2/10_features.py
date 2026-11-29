@@ -157,9 +157,18 @@ def lr_features(de, expr):
 def ko_features():
     if not KO.exists():
         return pd.DataFrame()
-    k = pd.read_csv(KO).drop_duplicates("gene").set_index("gene")
+    # Positive controls were added to the screen because they are known targets; scoring them as a
+    # feature would leak the label, so only rule-selected (gene, cell type) pairs count.
+    k = pd.read_csv(KO.parent / "ko_scores.csv")
+    screen = pd.read_csv(KO.parent / "screen_genes.csv")
+    rule = screen.loc[screen["source"].isin(["de", "progeny"]), ["gene", "cell_type"]].drop_duplicates()
+    k = k.merge(rule, on=["gene", "cell_type"])
+    k = k[k["model"] == "finetuned"] if "model" in k else k
     low = k["low_power"].astype(str).str.lower().isin(["true", "1"])
-    return pd.DataFrame({"ko_z": k["ko_z"].where(~low, 0).fillna(0), "ko_screened": 1})
+    art = k["artifact_flag"].astype(str).str.lower().isin(["true", "1"])
+    k["ko_z"] = k["ko_z"].where(~low & ~art, 0).fillna(0)
+    best = k.groupby("gene")["ko_z"].max()
+    return pd.DataFrame({"ko_z": best, "ko_screened": 1})
 
 
 def base_symbol(index):
