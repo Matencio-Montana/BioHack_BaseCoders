@@ -16,7 +16,7 @@ So we use donor-level pseudobulk DESeq2 (fibroblasts and four macrophage groups)
 
 **Ranking logic.** `score = H·(0.8 + 0.4·A) + 0.3·A·(1 − H)`.
 - `H` is human evidence: clinical 0.9, genetics 0.8, animal and literature 0.2.
-- `A` is atlas target-likeness. It shifts a gene by up to 20% and is the only way in without human evidence; it brought in 11 genes (TNFAIP3, TNFRSF1A, IRF1…).
+- `A` is atlas target-likeness. It shifts a gene by up to 20% and is the only way in without human evidence; it brought in 12 genes (TNFAIP3, TNFRSF1A, IRF1, CD28…).
 - Approved and Phase 3 targets keep a slot. Atlas-only genes need two independent lines.
 - With the constants perturbed by ±50%, the median overlap is 98 of 100 genes.
 

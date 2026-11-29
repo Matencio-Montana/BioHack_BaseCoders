@@ -42,7 +42,7 @@ v2 beats v1 on everything and J on everything except genetics-only (−3). So th
   - out-of-fold AUROC 0.85;
   - 0.86 on KEGG IBD genes never used as labels;
   - LightGBM 0.57, dropped because it overfits.
-- **Atlas vs human evidence alone:** the atlas brings in 11 genes (TNFAIP3, TNFRSF1A, IRF1, GATA3, CCR5, TLR4, BANK1, IFIH1, IL1R2, JAZF1, RASGRP1). Ablations barely change the hit proxies; human evidence carries membership by design.
+- **Atlas vs human evidence alone:** the atlas brings in 12 genes (BANK1, CCR5, CD28, GATA3, IL12RB2, IL1R2, IRF1, JAZF1, RASGRP1, TLR4, TNFAIP3, TNFRSF1A). Ablations barely change the hit proxies (the knockout adds 1 KEGG gene); human evidence carries membership by design.
 - **Stability:** with formula constants ±50%, the median top-100 overlap is 98.
 - **Generic clinical rules:** the ATC class rule removed credit from 81 genes, with the same effect as the teammates' hand exclusions. The complex rule halved credit for 4 genes (thalidomide → CRBN, CUL4A, DDB1, RBX1). IL17A/IL17RA are the one hand-coded flag.
 - **Coverage:** 9 of 9 IBD themes are covered, each by ≥ 5 genes.
@@ -55,7 +55,7 @@ v2 beats v1 on everything and J on everything except genetics-only (−3). So th
   - **Fibroblasts:** 41 of 118 genes with z > 2, against 0 of 15 nulls. Zero-shot agrees (Spearman 0.64, 33 genes with z > 2 in both). Top: GBP1, C1S, CXCL1, **OSMR (z 6.7)**, IFITM3, HIF1A.
   - **Macrophages:** 4 of 119; the signal is weak.
   - **Positive controls** (reported only, never used to select anything): mean z 2.8 in fibroblasts, 0.7 in macrophages.
-- **In the ranking.** `ko_z` is a feature of A, from rule-selected genes only, so positive controls added because they are known targets do not leak. The model gave it a **slightly negative weight (−0.16)**: among DE genes, knockout strength does not predict clinical success. As a result, OSMR moved from rank 29 to **rank 90** once the knockout was added.
+- **In the ranking.** `ko_z` is a feature of A, from rule-selected genes only, so positive controls added because they are known targets do not leak. The model gave it a **slightly negative weight (−0.16)**: among DE genes, knockout strength does not predict clinical success. As a result, OSMR moved from rank 29 to **rank 90** once the knockout was added. Caveat: `ko_z` is sparse (215 of 35k genes), so its small negative coefficient weighs heavily on strongly screened genes. This is a property of the linear model, not a biological finding; a bounded transform (e.g. a percentile among screened genes) would be the next fix.
 - **The Helical sub-agent stalled at the end** (no progress for 10 min) while re-running scoring. All results above are from files it wrote before stalling; the scripts are in `src/ranking_v2/helical/`.
 
 ## Decisions taken tonight (say them honestly in the rationale)
