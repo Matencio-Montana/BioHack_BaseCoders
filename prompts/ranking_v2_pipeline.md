@@ -272,7 +272,7 @@ Whichever list is chosen, the rationale gains, and the overlap stays close to th
 
 ## Sprint plan (Sunday; overrides any earlier plan)
 
-**Hard stop: 11:15 London.** The team submits by 11:30 and records the video after. The machine clock is Paris time (London + 1 h): check `date` and convert. If a step overruns its box, take its fallback, note it in `PROGRESS_7Q.md`, and move on.
+**Hard stop: 10:45 London.** The team submits right after and records the video. The machine clock is Paris time (London + 1 h): check `date` and convert. If a step overruns its box, take its fallback, note it in `PROGRESS_7Q.md`, and move on.
 
 **Reuse, do not rewrite.** Last night's v2-lite code is on branch `montana/ranking-v2`. Bring each file over with `git checkout montana/ranking-v2 -- <path>`, then split its outputs per question. Its outputs on disk (`out/RankingV2/`) are still valid inputs.
 
@@ -287,13 +287,27 @@ Whichever list is chosen, the rationale gains, and the overlap stays close to th
 | `src/ranking_v2/compare.py` (decision rule; already on this branch) | Q7 |
 | `src/ranking_v2/helical/` + `reports/helical/` (already on this branch) | Q1, Q3 |
 
+**Agents (binding, the PC crashes otherwise):** at most **3 agents alive at once**, the main agent included, and at most **2 of them writing or running code at the same time**. Only one memory-heavy Python process per agent. The split:
+
+| Agent | Role | Codes? | Works on |
+|---|---|---|---|
+| Main | Orchestrates, updates `PROGRESS_7Q.md`, applies the decision rule, commits | runs only `compare.py` and quick checks | all steps, sequencing |
+| Sub-agent A | Pipeline: Q1–Q5 tables, scores, anchored and free lists (`src/pipeline/run_7q.py`) | yes | 09:35 → 10:10 |
+| Sub-agent B | Q6–Q7: theme counts, report, cards, example target (`src/pipeline/report_7q.py`), reading A's output tables | yes, starts once A has written `q5_scores.csv` | 10:10 → 10:25 |
+
+- While A codes, the main agent does not run heavy code; B may draft its script against the column contract below but only runs it after A finishes. Never more than A and B coding together.
+- The rationale (10:25 → 10:40) is written by the main agent, no extra agent.
+- **Column contract A → B:** `q1_gene.csv` … `q4_gene.csv` keyed on `gene`, each with `q<k>_score` in [0, 1], `q<k>_pass` (bool) and `reason_q<k>`; `q5_scores.csv` with `gene, score, H, A, A_spread, p_logistic, label, contrib_q1 … contrib_q4, in_submission1, in_anchored, in_free`.
+- 10:40 → 10:45: main agent commits and writes the verdict in `PROGRESS_7Q.md`. Nothing new starts after 10:40.
+- Each sub-agent gets a self-contained brief: files to read, exact outputs, the time box and its fallback.
+
 | London time | Step | Output | Fallback |
 |---|---|---|---|
-| T0 → +0:10 | Read this spec, `EXPLANATION.txt` and `reports/helical/ASSETS.md`; check out the files above | — | — |
-| +0:10 → +0:50 | **Q1–Q4 as four tables**, each with a readable score in [0, 1] and a pass/fail flag. Q1 = disease-state marker + specificity. Q2 = DE in both contrasts + regulators + ligand-receptor. Q3 = knockout percentile + genetics. Q4 = clinical after rules + artefact/expression flags. Bound `ko_z` as Q5 says | `out/pipeline/q1_gene.csv` … `q4_gene.csv` | reuse `features.csv` columns as they are |
-| +0:50 → +1:10 | **Q5:** the cross-fitted logistic model, the score formula, per-question contributions; **anchored selection** (≤ 10 swaps) and the unconstrained list | `out/pipeline/q5_scores.csv`, `submissions/submission_v2_anchored.csv`, `submissions/submission_v2_free.csv` | submission 1's list reordered by score, no swaps |
-| +1:10 → +1:25 | **Q6** theme counts; **Q7** comparisons with submission 1 (both lists), report, **Q1–Q7 card per top-100 gene**, example target (OSMR: Q1 F2 marker, Q2 both contrasts + OSM→OSMR, Q3 knockout z 6.7 + genetics 0.73, Q4 receptor with an antibody in trials) | `out/pipeline/report.md`, `reports/pipeline_7q/cards.csv` | cards for the top 30 only |
-| +1:25 → +1:40 | **Rationale** (≤ 450 words, structured by the seven questions) for the chosen list; update `MORNING.md` with the verdict and the exact files to submit | `reports/pipeline_7q/rationale.md` | adapt `reports/ranking_v2/rationale_v2.md` from branch `montana/ranking-v2` |
+| 09:25 → 09:35 | Read this spec, `EXPLANATION.txt` and `reports/helical/ASSETS.md`; check out the files above | — | — |
+| 09:35 → 10:10 (A) | **Q1–Q4 as four tables**, each with a readable score in [0, 1] and a pass/fail flag. Q1 = disease-state marker + specificity. Q2 = DE in both contrasts + regulators + ligand-receptor. Q3 = knockout percentile + genetics. Q4 = clinical after rules + artefact/expression flags. Bound `ko_z` as Q5 says | `out/pipeline/q1_gene.csv` … `q4_gene.csv` | reuse `features.csv` columns as they are |
+| 09:35 → 10:10 (A, same script) | **Q5:** the cross-fitted logistic model, the score formula, per-question contributions; **anchored selection** (≤ 10 swaps) and the unconstrained list | `out/pipeline/q5_scores.csv`, `submissions/submission_v2_anchored.csv`, `submissions/submission_v2_free.csv` | submission 1's list reordered by score, no swaps |
+| 10:10 → 10:25 (B) | **Q6** theme counts; **Q7** comparisons with submission 1 (both lists), report, **Q1–Q7 card per top-100 gene**, example target (OSMR: Q1 F2 marker, Q2 both contrasts + OSM→OSMR, Q3 knockout z 6.7 + genetics 0.73, Q4 receptor with an antibody in trials) | `out/pipeline/report.md`, `reports/pipeline_7q/cards.csv` | cards for the top 30 only |
+| 10:25 → 10:40 (main) | **Rationale** (≤ 450 words, structured by the seven questions) for the chosen list; update `MORNING.md` with the verdict and the exact files to submit | `reports/pipeline_7q/rationale.md` | adapt `reports/ranking_v2/rationale_v2.md` from branch `montana/ranking-v2` |
 
 **Out of scope today:**
 - LIANA (OmniPath pairs crossed with DE already give ligand-receptor);
@@ -312,7 +326,7 @@ Optional, only if ahead of schedule: scGPT embedding of the screen dataset `a4fc
 
 **Launch line** (in a new conversation):
 
-> Exécute la section "Sprint plan" de prompts/ranking_v2_pipeline.md. Lis d'abord tout le fichier, EXPLANATION.txt et reports/helical/ASSETS.md. Heure limite 11:15 London.
+> Exécute la section "Sprint plan" de prompts/ranking_v2_pipeline.md. Lis d'abord tout le fichier, EXPLANATION.txt et reports/helical/ASSETS.md. Heure limite 10:45 London. Respecte la règle des agents (max 3 agents, max 2 qui codent en même temps).
 
 **Resume:** if `PROGRESS_7Q.md` exists at the repo root, continue from its "Next action". Update it before and after every step, and commit after each step on this branch. Never push to `main`, never submit, never invent a number.
 
