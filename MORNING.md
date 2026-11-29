@@ -28,6 +28,11 @@
 - **Some outgoing genes are plausible hidden hits.** PTPN2 has genetics 0.86 but A 0.02; RIPK2, IL27 and IL1B also leave. This is the blind risk of the 10 swaps.
 - **Zero-overlap-risk alternative:** `submissions/submission_v2_sub1_reordered.csv`. It has submission 1's exact 100 genes, reordered by the v2 score (NDCG 0.792 vs 0.732), and the same rationale applies. In that case, change the Q5 sentence about the swaps.
 
+## For teammates mixing with their own model
+
+- **Method and how to mix:** `reports/pipeline_7q/METHODS.md`.
+- **All 35,121 genes:** `out/pipeline/v2_gene_scores_for_mixing.csv`, with columns `score`, `H` and `A`. Fuse your prediction with `A`; `H` is Open Targets, so add it only once.
+
 ## Supporting material
 
 - **Per-gene cards (Q1–Q7):** `reports/pipeline_7q/cards.md`, `cards.csv`.
