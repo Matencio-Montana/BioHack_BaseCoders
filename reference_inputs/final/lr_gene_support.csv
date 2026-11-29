@@ -1,0 +1,46 @@
+gene,role,side,direction,pair,pair_score,p_null,n_resources,gene_group,gene_log2fc,gene_padj,gene_std_effect,gene_sig_up,gene_replicated,gene_log2fc_uninflamed,inflammation_specific,det_pct_inflamed,x_contam_floor,in_list,combined_rank,c_clinical,c_genetics,eligible_new,why_not_eligible
+PLAU,ligand,fib,fib->mac,PLAU -> PLAUR,2.4025,0.002,11,Fibroblasts,0.8204,0.0,1.0757,True,True,-0.0927,True,44.7475,57.8792,True,31.0,0.0,0.7825,False,
+PLAUR,receptor,mac,fib->mac,PLAU -> PLAUR,2.4025,0.002,11,Macrophages_all,1.609,0.0,1.3268,True,True,0.5083,True,80.3848,18.0053,False,1039.0,0.0,0.0,True,
+OSM,ligand,mac,mac->fib,OSM -> IL6ST_OSMR,2.2909,0.002,15,Macrophages_all,3.2138,0.0,0.9595,True,True,0.9251,True,20.2565,3.4623,False,204.0,0.0,0.0,True,
+OSMR,receptor,fib,mac->fib,OSM -> IL6ST_OSMR,2.2909,0.002,15,Fibroblasts,0.856,0.0,1.3314,True,True,0.2332,True,51.4141,320.4701,True,5.0,0.45,0.7269,False,
+IL6ST,receptor,fib,mac->fib,OSM -> IL6ST_OSMR,2.2909,0.002,15,Fibroblasts,0.3987,0.0014,0.7123,True,False,0.1984,True,71.9192,46.0091,False,147.0,0.0,0.1214,False,not replicated in both cohorts
+THBS1,ligand,mac,mac->fib,THBS1 -> ITGAV_ITGB3,1.9515,0.002,10,Macrophages_CD163_hi,3.7461,0.0,1.1008,True,True,1.3394,True,23.4634,34.3853,False,1050.0,0.0,0.0,True,
+ITGAV,receptor,fib,mac->fib,THBS1 -> ITGAV_ITGB3,1.9515,0.002,10,Fibroblasts,0.4097,0.0001,0.8507,True,True,0.1308,True,62.9293,35.8,False,120.0,0.0,0.5552,True,
+ITGB3,receptor,fib,mac->fib,THBS1 -> ITGAV_ITGB3,1.9515,0.002,10,Fibroblasts,-0.1773,0.6176,-0.1615,False,False,0.0406,False,11.5152,380.5036,False,5777.0,0.0,0.0,False,not significantly up itself
+HGF,ligand,fib,fib->mac,HGF -> CD44,1.9416,0.004,9,Fibroblasts,1.2377,0.0,1.258,True,True,0.0003,True,35.7071,218.199,False,1062.0,0.0,0.0,True,
+CD44,receptor,mac,fib->mac,HGF -> CD44,1.9416,0.004,9,Macrophages_all,0.664,0.0,0.6836,True,True,-0.1196,True,95.457,16.7676,False,1840.0,0.0,0.0,True,
+NRP1,receptor,fib,mac->fib,VEGFA -> NRP1,1.8335,0.006,10,Fibroblasts,0.6824,0.0056,0.6326,True,False,0.7508,False,31.2626,13.8822,False,4280.0,0.0,0.0,False,not replicated in both cohorts; also up in uninflamed CD
+VEGFA,ligand,mac,mac->fib,VEGFA -> NRP1,1.8335,0.006,10,Macrophages_all,1.9242,0.0,1.2009,True,True,0.4365,True,60.6627,20.0606,False,701.0,0.0,0.1186,True,
+TNFSF10,ligand,mac,mac->fib,TNFSF10 -> TNFRSF10B,1.8063,0.004,11,Macrophages_all,0.923,0.0,1.1894,True,True,0.1881,True,79.0395,16.0084,False,1043.0,0.0,0.0,True,
+TNFRSF10B,receptor,fib,mac->fib,TNFSF10 -> TNFRSF10B,1.8063,0.004,11,Fibroblasts,0.6269,0.0073,0.6169,True,False,0.1467,True,18.9394,7.7462,False,4248.0,0.0,0.0,False,not replicated in both cohorts
+ITGAX,receptor,mac,fib->mac,ICAM1 -> ITGAX_ITGB2,1.7546,0.006,10,Macrophages_all,0.7612,0.0,0.8072,True,True,0.1632,True,78.8151,16.2925,False,2931.0,0.0,0.0,True,
+ITGB2,receptor,mac,fib->mac,ICAM1 -> ITGAX_ITGB2,1.7546,0.006,10,Macrophages_CD163_hi,0.2633,0.0014,0.5924,True,True,0.2219,False,89.4524,41.0522,False,641.0,0.0,0.0,False,also up in uninflamed CD
+ICAM1,ligand,fib,fib->mac,ICAM1 -> ITGAX_ITGB2,1.7546,0.006,10,Fibroblasts,1.4639,0.0,0.9474,True,True,0.3242,True,17.0202,3.9624,True,18.0,0.8,0.0814,False,
+CD63,receptor,mac,fib->mac,TIMP1 -> CD63,1.7332,0.018,8,Macrophages_CD163_lo,0.2817,0.0001,0.7323,True,True,0.1051,True,84.9224,30.5028,False,1637.0,0.0,0.0,True,
+TIMP1,ligand,fib,fib->mac,TIMP1 -> CD63,1.7332,0.018,8,Fibroblasts,0.8032,0.0,1.001,True,True,0.0908,True,76.1616,43.5746,False,1017.0,0.0,0.0,True,
+MMP12,ligand,mac,mac->fib,MMP12 -> PLAUR,1.6969,0.002,8,Macrophages_CD163_hi,2.1437,0.0,0.9941,True,True,0.5935,True,38.5809,73.3791,False,1257.0,0.0,0.0,True,
+LIFR,receptor,fib,mac->fib,OSM -> IL6ST_LIFR,1.6718,0.004,14,Fibroblasts,0.0409,0.9178,0.0426,False,False,0.249,False,40.202,224.0538,False,719.0,0.0,0.3253,False,not significantly up itself
+CCL2,ligand,fib,fib->mac,CCL2 -> CCR1,1.6441,0.01,9,Fibroblasts,1.6114,0.0,1.0471,True,True,0.2703,True,36.8687,265.4325,True,47.0,0.0,0.7623,False,
+CCR1,receptor,mac,fib->mac,CCL2 -> CCR1,1.6441,0.01,9,Macrophages_CD163_hi,0.3437,0.0013,0.597,True,True,0.2034,False,55.6224,18.4076,False,142.0,0.0,0.5792,False,also up in uninflamed CD
+ITGAL,receptor,mac,fib->mac,ICAM1 -> ITGAL_ITGB2,1.6413,0.006,10,Macrophages_all,0.619,0.0,0.6939,True,True,0.0887,True,57.9294,9.2275,True,109.0,0.0,0.6547,False,
+CD47,receptor,mac,fib->mac,THBS1 -> CD47,1.6376,0.014,10,Macrophages_CD163_hi,0.1922,0.0012,0.6012,True,True,0.0435,True,74.4165,13.5867,False,1460.0,0.0,0.0,True,
+APOE,ligand,mac,mac->fib,APOE -> LDLR,1.6359,0.012,8,Macrophages_CD163_hi,1.1528,0.0,0.7746,True,True,0.5513,True,52.1064,65.8236,False,250.0,0.0,0.5914,True,
+LDLR,receptor,fib,mac->fib,APOE -> LDLR,1.6359,0.012,8,Fibroblasts,0.8683,0.0001,0.8613,True,False,0.4316,True,29.798,16.3178,False,1146.0,0.0,0.0,False,not replicated in both cohorts
+CCR2,receptor,mac,fib->mac,CCL2 -> CCR2,1.6301,0.002,14,Macrophages_all,0.6009,0.0003,0.583,True,True,0.038,True,48.1448,55.8447,False,283.0,0.0,0.1322,True,
+ITGAM,receptor,mac,fib->mac,ICAM1 -> ITGAM_ITGB2,1.5398,0.014,10,Macrophages_CD163_lo,0.611,0.1531,0.3501,False,False,-0.1527,True,38.4051,17.2648,False,1711.0,0.0,0.0,False,not significantly up itself
+CCR5,receptor,mac,fib->mac,CCL2 -> CCR5,1.4789,0.002,9,Macrophages_all,0.4405,0.0083,0.4318,True,False,0.0275,True,21.7235,18.7319,True,105.0,0.25,0.5908,False,not replicated in both cohorts
+RARRES2,ligand,fib,fib->mac,RARRES2 -> CCRL2,1.4271,0.016,8,Fibroblasts,0.4406,0.0007,0.7453,True,True,0.0756,True,79.697,470.9756,False,1333.0,0.0,0.0,True,
+CCRL2,receptor,mac,fib->mac,RARRES2 -> CCRL2,1.4271,0.016,8,Macrophages_all,0.8566,0.0,0.6818,True,True,0.2546,True,36.1839,13.1938,False,198.0,0.0,0.7622,True,
+DLL1,ligand,fib,fib->mac,DLL1 -> NOTCH2,1.3799,0.0319,11,Fibroblasts,0.5815,0.0008,0.7399,True,True,0.0378,True,32.1212,79.6447,False,1462.0,0.0,0.0652,True,
+NOTCH2,receptor,mac,fib->mac,DLL1 -> NOTCH2,1.3799,0.0319,11,Macrophages_all,0.2932,0.0001,0.64,True,True,0.0397,True,81.0443,21.3774,False,482.0,0.0,0.4891,True,
+VEGFB,ligand,mac,mac->fib,VEGFB -> NRP1,1.3296,0.0339,10,Macrophages_CD163_hi,0.2898,0.0001,0.6971,True,True,0.2019,False,60.6905,31.9659,False,1925.0,0.0,0.0527,False,also up in uninflamed CD
+APP,ligand,mac,mac->fib,APP -> TNFRSF21,1.3244,0.012,8,Macrophages_all,0.5865,0.0,0.7868,True,True,0.3411,False,51.7953,6.2573,False,1465.0,0.0,0.0,False,also up in uninflamed CD
+TNFRSF21,receptor,fib,mac->fib,APP -> TNFRSF21,1.3244,0.012,8,Fibroblasts,0.8647,0.0235,0.5376,True,False,0.3384,True,10.202,8.2772,False,7858.0,0.0,0.0,False,not replicated in both cohorts
+NRP2,receptor,mac,fib->mac,PGF -> NRP2,1.2631,0.008,9,Macrophages_CD163_hi,0.3378,0.0029,0.559,True,True,0.0831,True,50.0792,57.9074,False,2637.0,0.0,0.0,True,
+PGF,ligand,fib,fib->mac,PGF -> NRP2,1.2631,0.008,9,Fibroblasts,0.8638,0.0017,0.7041,True,True,0.1664,True,16.1111,255.7269,False,1760.0,0.0,0.0,True,
+CXCL10,ligand,fib,fib->mac,CXCL10 -> SDC4,1.2586,0.002,8,Fibroblasts,2.5661,0.0088,0.6043,True,True,-0.0172,True,6.2626,11.5868,True,126.0,0.45,0.0,False,detected in 6.3% of its cells
+SDC4,receptor,mac,fib->mac,CXCL10 -> SDC4,1.2586,0.002,8,Macrophages_all,1.1781,0.0,0.6543,True,True,0.2506,True,35.2753,8.8098,False,4122.0,0.0,0.0,True,
+CMKLR1,receptor,mac,fib->mac,RARRES2 -> CMKLR1,1.2332,0.0359,12,Macrophages_CD163_hi,0.1847,0.0108,0.4879,True,False,0.0357,True,84.0672,74.2337,False,2743.0,0.0,0.0,False,not replicated in both cohorts
+ROR2,receptor,fib,mac->fib,WNT5A -> ROR2,1.0677,0.016,9,Fibroblasts,0.4165,0.0089,0.6037,True,False,0.1418,True,46.6667,215.0569,False,2360.0,0.0,0.0,False,not replicated in both cohorts
+WNT5A,ligand,mac,mac->fib,WNT5A -> ROR2,1.0677,0.016,9,Macrophages_all,0.6957,0.0043,0.4641,True,True,0.3234,True,11.2507,11.1388,False,315.0,0.0,0.0,True,
+ROR1,receptor,fib,mac->fib,WNT5A -> ROR1,0.9729,0.018,9,Fibroblasts,0.4651,0.0344,0.5088,True,False,0.2728,False,36.2121,86.3462,False,6215.0,0.0,0.0,False,not replicated in both cohorts; also up in uninflamed CD
