@@ -11,7 +11,7 @@ donors may cluster in one cohort, so replication could fail for non-batch reason
 Fewer donors means less power, so judge by direction and effect size, not padj.
 
 Usage:
-  python scripts/batch_sensitivity.py IBDverse_TI_atlas_300k_cells.h5ad SUBMISSION.csv \
+  python scripts/batch_sensitivity_analysis.py IBDverse_TI_atlas_300k_cells.h5ad SUBMISSION.csv \
       [--indir results/pseudobulk] [--outdir results/pseudobulk_batch_check]
 """
 import argparse
