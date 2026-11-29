@@ -77,11 +77,11 @@ def main():
 
     # Where do the top-100-list genes sit in the full prior ranking?
     lines += ["", "## Prior rank of genes in each top-100 list", ""]
-    cand = set(pd.read_csv(REPO / "candidates.csv")["gene"])
+    cand = set(pd.read_csv(REPO / "pertubation_candidates.csv")["gene"])
     for n in ["de", "fm_ko", "readme2", "v1"]:
         top = R[n].index[:100]
         prk = R["prior"].reindex(top)
-        lines.append(f"- {n}: in candidates.csv (DE-derived knockout pool): {len(set(top) & cand)}; "
+        lines.append(f"- {n}: in pertubation_candidates.csv (DE-derived knockout pool): {len(set(top) & cand)}; "
                      f"in DE ranked list: {len(set(top) & set(R['de'].index))}")
         lines.append(f"- {n}: median prior rank {prk.median():.0f}; "
                      f"in prior top 100: {(prk <= 100).sum()}, top 300: {(prk <= 300).sum()}, "
