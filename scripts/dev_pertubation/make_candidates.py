@@ -1,7 +1,7 @@
 """Build candidate gene lists for the in silico knockout screen from the DE results.
 
 Usage (from the repo folder, venv active):
-    python make_candidates.py [--results results/pseudobulk] [--out candidates.csv]
+    python make_candidates.py [--results results/pseudobulk] [--out pertubation_candidates.csv]
                               [--per-group 250] [--max-per-cell-type 500]
                               [--extra TNF,JAK1,...] [--drop-stress] [--no-subtype-rule]
 
@@ -60,7 +60,7 @@ def is_hit(d: pd.DataFrame, args) -> pd.Series:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results/pseudobulk")
-    ap.add_argument("--out", default="candidates.csv")
+    ap.add_argument("--out", default="pertubation_candidates.csv")
     ap.add_argument("--padj", type=float, default=0.05)
     ap.add_argument("--min-basemean", type=float, default=5.0)
     ap.add_argument("--per-group", type=int, default=250)
