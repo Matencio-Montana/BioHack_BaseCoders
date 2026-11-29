@@ -70,8 +70,8 @@ def main():
 
     lines = ["# v2 vs reference lists", "",
              f"Reference: {'submission-1 CSV ' + args.submitted if args.submitted else 'v1 (Montana) and v5 (J); submission-1 CSV not given'}", "",
-             table.to_markdown() if hasattr(table, "to_markdown") else table.to_string(), "",
-             f"Losses of v2 vs the best reference on each recall proxy: {losses} (allowed ≤ {MAX_LOSS})",
+             table.to_string(), "",
+             f"Losses of v2 vs the best reference on each recall proxy: {losses} (allowed <= {MAX_LOSS})",
              f"Approved NDCG v2 {table.at['v2', 'approved_ndcg']} vs best {best['approved_ndcg']} (allowed drop 0.02)", "",
              f"**Verdict: {verdict}**", ""]
     for n, r in refs.items():

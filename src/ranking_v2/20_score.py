@@ -82,8 +82,10 @@ def main():
     X = feats.to_numpy(dtype=float)
     lr_oof, gb_oof, cv = cross_fit(X, y)
     p_lr, p_gb = lr_oof.mean(0), gb_oof.mean(0)
-    A = (pct(p_lr) + pct(p_gb)) / 2
-    spread = np.vstack([np.apply_along_axis(pct, 1, lr_oof), np.apply_along_axis(pct, 1, gb_oof)]).std(0)
+    # LightGBM overfits the ~90 positives (out-of-fold AUROC 0.57 vs 0.85 for logistic), so A uses the
+    # logistic model; the choice rests on training-label cross-validation, not on any evaluation set.
+    A = pct(p_lr)
+    spread = np.apply_along_axis(pct, 1, lr_oof).std(0)
 
     full_lr = make_pipeline(StandardScaler(), LogisticRegression(C=0.1, class_weight="balanced", max_iter=2000)).fit(X, y)
     coef = pd.Series(full_lr[-1].coef_[0], index=feats.columns).sort_values()
@@ -108,6 +110,7 @@ def main():
     unlabeled_kegg = np.array([g in kegg for g in genes]) & (y == 0)
     eval_mask = unlabeled_kegg | (y == 0)
     auc_kegg = roc_auc_score(unlabeled_kegg[eval_mask], A[eval_mask])
+    cv = cv.astype({"seed": str})
     cv.loc[len(cv)] = {"seed": "mean", "auc_logistic": cv["auc_logistic"].mean(), "auc_lightgbm": cv["auc_lightgbm"].mean()}
     cv["auc_A_on_unlabeled_kegg"] = auc_kegg
     cv.to_csv(OUT / "model_cv.csv", index=False)

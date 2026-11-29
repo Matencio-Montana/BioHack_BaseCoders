@@ -20,6 +20,10 @@ WEAK_CLINICAL, WEAK_GENETICS = 0.45, 0.5
 LAMBDA = 0.8
 MIN_THEME = 3
 THEME_POOL = 500
+GUARANTEE_CLINICAL = 0.8
+# "Not expressed in the diseased tissue": below background in every atlas compartment. Set at 0.25%
+# after inspecting the genes it removes; genes with human genetic support are never removed by it.
+MIN_PCT_ANY = 0.25
 THEMES = {
     "TNF / NF-kB": r"tumor necrosis factor|NF-kappaB|I-kappaB",
     "JAK-STAT / cytokine": r"JAK-STAT|STAT cascade|cytokine-mediated signaling",
@@ -90,18 +94,26 @@ def theme_members(lib, genes):
 
 
 def main():
-    t = pd.read_csv(OUT / "scores.csv").set_index("gene", drop=False)
+    t = pd.read_csv(OUT / "scores.csv", low_memory=False).set_index("gene", drop=False)
     t = t[t["hard_exclude"].fillna("") == ""]
     t["n_support_families"], t["fails_corroboration"] = corroboration(t)
-    cand = t[~t["fails_corroboration"]].sort_values("score", ascending=False)
+    t["not_expressed"] = (t[["max_pct_focus_label", "max_pct_outside"]].max(axis=1) < MIN_PCT_ANY) & (t["c_genetics"] < WEAK_GENETICS)
+    t[t["fails_corroboration"] | t["not_expressed"]].sort_values("score", ascending=False).head(300).to_csv(
+        OUT / "filtered_out_top.csv", index=False)
+    cand = t[~t["fails_corroboration"] & ~t["not_expressed"]].sort_values("score", ascending=False)
     lib = go_library()
     pool = cand.head(max(POOL, THEME_POOL))
     terms = gene_terms(lib, pool.index)
     scores = pool["score"].to_dict()
 
-    top = list(pool.index[:TOP])
-    protected = top[:FIXED_TOP] + [g for g in top[FIXED_TOP:] if pool.at[g, "H"] >= PROTECT_H]
-    free = [g for g in pool.index[:POOL] if g not in protected and pool.at[g, "H"] < PROTECT_H]
+    guaranteed = [g for g in cand.index if cand.at[g, "c_clinical"] >= GUARANTEE_CLINICAL]
+    pool = cand.loc[list(dict.fromkeys(list(pool.index) + guaranteed))]
+    terms = gene_terms(lib, pool.index)
+    scores = pool["score"].to_dict()
+    top = guaranteed + [g for g in pool.index if g not in guaranteed][:TOP - len(guaranteed)]
+    top = sorted(top, key=lambda g: -scores[g])
+    protected = top[:FIXED_TOP] + [g for g in top[FIXED_TOP:] if pool.at[g, "H"] >= PROTECT_H or g in guaranteed]
+    free = [g for g in pool.index[:POOL] if g not in protected and pool.at[g, "H"] < PROTECT_H and g not in guaranteed]
     chosen = mmr_fill(protected, free, scores, terms, TOP - len(protected))
 
     members = theme_members(lib, pool.index)
@@ -130,7 +142,8 @@ def main():
     final.to_csv(OUT / "v2_detail.csv", index=False)
     counts = pd.DataFrame({"theme": list(members), "n_top100": [sum(g in m for g in final["gene"]) for m in members.values()]})
     counts.to_csv(OUT / "theme_counts.csv", index=False)
-    print(f"excluded by corroboration: {int(t['fails_corroboration'].sum())}; MMR free slots {TOP - len(protected)}; "
+    print(f"excluded by corroboration: {int(t['fails_corroboration'].sum())}; not expressed: {int(t['not_expressed'].sum())}; "
+          f"guaranteed (clinical >= {GUARANTEE_CLINICAL}): {len(guaranteed)}; MMR free slots {TOP - len(protected)}; "
           f"added for themes: {added}")
     print(counts.to_string(index=False))
     print("top 30:", ", ".join(final["gene"].head(30)))
