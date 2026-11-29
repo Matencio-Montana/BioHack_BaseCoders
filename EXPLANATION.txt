@@ -1,0 +1,492 @@
+HOW THE COMBINED IBD TARGET LISTS WERE BUILT
+Imperial BioHack x Helical, 28-29 Nov 2026
+All files referred to below are in results/combined/ unless another path is given.
+
+============================================================================
+1. THE GOAL
+============================================================================
+
+The brief asks for a ranked list of the 100 genes most likely to succeed as IBD drug
+targets. It should be built with single-cell data from a terminal-ileum atlas (focus cell
+types: fibroblasts and macrophages) and Helical's foundation models.
+
+Scoring is out of 100:
+  - Hit recovery (50): overlap with a hidden list of IBD targets that draws on genetic,
+    clinical and experimental evidence, plus ranking quality.
+  - Functional coverage of IBD biology (25).
+  - A half-page biological rationale (25), judged on data use, model use, ranking logic,
+    genes avoided and one example target.
+The method must beat a plain differential-expression (DE) baseline.
+
+We had five separate gene rankings from different team members and methods. The task
+was to inspect them, combine them into one list in a principled way, validate the
+result and write the rationale.
+
+Two final lists were produced:
+  A. Submission_1.csv: the combined list, where strong prior knowledge alone can put a
+     gene in the list.
+  B. de_gated/combined_top100.csv: the same method, but only genes that are significantly
+     up in the atlas data may enter. Prior knowledge only orders them. This was done at
+     your request, so that every submitted gene originates in the dataset.
+
+Scope decisions you made during the work:
+  - IBD only. A Crohn's-disease-specific version was built briefly, then removed when you
+    asked for IBD only. No CD-specific files remain.
+  - Weighted reciprocal rank fusion (RRF) as the combination method.
+  - No literature lookups (no PubMed or Amass searches), so no PMIDs and no Amass credit
+    spent. Every claim in the rationales comes from data already in the pipeline.
+    Mechanism claims that are not in our data are marked [unverified].
+
+============================================================================
+2. THE FIVE INPUT RANKINGS
+============================================================================
+
+Each input was copied unchanged into results/combined/inputs/ (or read from its original
+location). Nothing earlier was overwritten.
+
+(1) prior: prior-knowledge ranking
+    Source:  scripts/merge_prior_evidence_v2.py -> results/prior_evidence/v2/
+             adjusted by scripts/prior_ibd.py -> prior_ibd/prior_targets_ibd.csv
+    Method:  Open Targets 26.09 associations plus Amass IBD clinical-trial -> drug ->
+             target links. Each gene gets four components scored 0-1:
+               clinical:   best drug stage (approved 1.0, Phase 3 0.8, ...)
+               genetic:    GWAS / genetic association
+               animal:     animal models
+               literature: text mining
+             They are combined by "probabilistic OR",
+               score = 1 - prod(1 - w_k * c_k)
+             with weights clinical 0.9, genetic 0.8, animal 0.2, literature 0.2. One
+             strong line of evidence is enough to score high.
+    Size:    12,090 genes, of which 11,795 are ranked (the rest are excluded, see section 5).
+    Type:    full ranking. Score column: "score".
+    Disease: IBD-general. For each gene, the evidence is the maximum over IBD, Crohn's
+             disease and ulcerative colitis.
+
+(2) de: our pseudobulk DESeq2 baseline
+    Source:  scripts/pseudobulk_de.py -> results/pseudobulk/baseline_ranked_all.csv
+    Method:  counts are summed per donor per cell group, so the 343 donors are the
+             statistical unit, not individual cells. Cell groups: fibroblasts, all
+             macrophages, and three macrophage subtypes (CD163-hi, CD163-lo, ITGA4+).
+             Comparison: inflamed Crohn's vs healthy, adjusted for sex, age and cohort.
+             A gene must be significant (padj < 0.05), up in inflamed tissue, and
+             replicated (p < 0.05, same direction) in both atlas cohorts. Ranked by
+             standardised effect size.
+    Size:    1,490 genes.
+    Type:    filtered ranking. A gene that is absent was not significantly up.
+             Score column: "std_effect".
+    Disease: Crohn's tissue, which is all the atlas contains.
+
+(3) fm_ko: the repo's Geneformer in-silico knockout screen (model_top100.csv)
+    Source:  scripts/build_perturbation_inputs.py, score_knockouts.py and
+             rank_perturbations.py.
+    Method:  each candidate gene is set to zero in inflamed cells, the cells are embedded
+             with Geneformer, and the screen measures whether that moves them toward the
+             healthy cells, compared against random "null" genes. Score =
+             min(z vs nulls, z of direction toward healthy).
+    Candidates: candidates.csv, i.e. genes already up in the DE.
+    Size:    100. Type: top-100 list, ranks only (the score files are not on this machine).
+    Disease: Crohn's tissue. Whether the base or a fine-tuned model was used is not
+             recorded with the file.
+
+(4) readme2: a teammate's composite submission (file name geneformer_top100.csv)
+    Source:  inputs/readme-2.md. The underlying scores are on the teammate's machine.
+    Method:  a weighted score built from
+               - its own DE (Welch t-test, including monocytes and an inflamed vs
+                 uninflamed contrast): about 33%
+               - Open Targets genetic, clinical, animal and literature evidence: about 45%
+               - a FINE-TUNED Geneformer knockout score: 10%, boost-only
+               - specificity and druggability: about 12%
+             Its knockout candidates came from the v1 list.
+    Size:    100. Type: top-100 list, ranks only.
+    Note:    despite its file name, this is NOT a pure Geneformer ranking. It is a full
+             combined pipeline in its own right.
+
+(5) v1: Montana's submission v1 (submission_v1_Montana.csv)
+    Source:  inputs/submission_v1_method.md
+    Method:  final = 1 - (1 - prior) * (1 - 0.7 * data score), where the data score comes
+             from DESeq2 results. It is a formula, not a machine-learning model.
+    Size:    100. Type: top-100 list, ranks only.
+
+============================================================================
+3. PART 1: INSPECTING THE INPUTS BEFORE COMBINING
+============================================================================
+
+Script: scripts/combine_inspect.py -> inspection/report.md, pairwise_overlap.csv,
+known_target_positions.csv
+
+3.1 Pairwise overlap
+    Spearman correlation is computed on the genes the two lists share. Jaccard is the
+    overlap of each pair's top 100 (shared / union).
+
+      pair               Spearman (n shared)    top-100 Jaccard
+      prior - v1          0.75  (99)             0.44
+      readme2 - v1        0.60  (55)             0.38
+      prior - readme2     0.40  (97)             0.26
+      prior - de          0.18  (1,108)          0.05
+      de - v1            -0.12  (61)             0.11
+      de - readme2       -0.01  (56)             0.07
+      prior - fm_ko       0.03  (83)             0.005
+      de - fm_ko         -0.09  (94)             0.10
+      fm_ko - readme2    (only 5 shared)         0.03
+      fm_ko - v1         (only 9 shared)         0.05
+
+    Correlations computed within the top-100 lists use only 5-19 shared genes, so they
+    are unreliable and were not used for decisions.
+
+3.2 Where each top-100 list sits in the prior ranking
+      readme2: median prior rank 118; 73 of its 100 genes are in the prior top 300
+               (about 2.5 would be expected by chance).
+      v1:      median prior rank 50; 61 of its genes are in the prior top 100.
+      fm_ko:   median prior rank 3,835; all 100 genes come from the DE candidate pool.
+      de:      median prior rank about 2,960.
+
+3.3 Flags
+    - Near-duplicate: v1 is a direct function of the prior and DE (Spearman 0.75 with the
+      prior). Combining it with them would count the same evidence twice.
+    - Partly redundant: readme2. Most of its score repeats the prior's source (Open
+      Targets) and DE on the same atlas.
+    - Looks like noise: fm_ko. It has near-zero correlation with every list, including DE,
+      even though all its genes are DE genes. It contains no known IBD drug target and no
+      CD risk gene, and housekeeping genes (SNRPG, ERH, PKM, PSMA3, HNRNPU, TUBA1B) sit
+      near its top. The readme2 authors separately report that zero-shot Geneformer gave
+      negative positive-control scores.
+    - DE formally meets the noise criteria too: low correlation with everything and no
+      known targets. It was KEPT because it is the only evidence independent of prior
+      knowledge, and its low correlation is expected, since many drug targets are not
+      differentially expressed.
+
+3.4 Sanity check: where known targets land in each input
+    "-" means the gene is absent from that list.
+
+      gene      class            prior   de   fm_ko   readme2   v1
+      TNF       CD-approved        6     -     -        4       9
+      IL12B     CD-approved        1     -     -        -       2
+      IL23A     CD-approved        5     -     -       33       8
+      ITGA4     CD-approved        4     -     -       37       4
+      ITGB7     CD-approved        7     -     -        -      13
+      JAK1      CD-approved       11     -     -       66      20
+      NR3C1     CD-approved        8     -     -        -      17
+      DHFR      CD-approved       17     -     -        -      29
+      S1PR1     UC-approved       10     -     -        -      18
+      S1PR5     UC-approved       15     -     -        -      25
+      NOD2      CD risk gene      24     -     -       27      49
+      ATG16L1   CD risk gene     115     -     -        -       -
+      IRGM      CD risk gene     220     -     -        -       -
+      IL23R     CD risk gene      35     -     -       64      59
+      TNFSF15   CD risk gene      36     -     -       48      64
+
+    None of the approved targets appear in the DE list. That is the known weakness of
+    DE-only ranking (TNF, ITGA4, IL23A and JAK1 are not differentially expressed). This
+    table was a sanity check only and was NOT used to set weights, because that would
+    make the result circular.
+
+============================================================================
+4. CLEANING THE PRIOR: MECHANISM MIS-LINKS (scripts/prior_ibd.py)
+============================================================================
+
+Reading the top of the combined list showed genes that ranked high only because a drug
+tested in IBD patients happens to act on them, with no IBD biology involved. Their
+clinical credit was removed. Their genetic, animal and literature evidence was kept.
+
+  drug                       genes losing clinical credit    why
+  caffeine                   ADORA1, ADORA2A, ADORA2B,       a lifestyle/symptom trial,
+                             ADORA3                          not an anti-inflammatory idea
+  plecanatide, linaclotide   GUCY2C                          laxatives for constipation
+  thalidomide-class drugs    CUL4A, DDB1, RBX1               the drug binds CRBN; these
+                                                             are scaffold proteins of the
+                                                             same E3 ligase complex
+
+Effect: these 8 genes left the v2 top 100, and CCL2, CDKAL1, HSPA1L, PDGFB, PRDM1, RNF186,
+RORC and SLC26A3 entered.
+
+New exclusion: PTGS1 and PTGS2 (COX-1/2). Their credit comes from NSAID trials (aspirin,
+celecoxib). NSAIDs are painkillers, a co-medication class the v1 method already excludes.
+
+Kept on purpose:
+  - natalizumab -> ITGB1. The drug binds integrin alpha-4 and so genuinely blocks the
+    alpha-4/beta-1 integrin.
+  - sivelestat -> ELANE. Open Targets lists a Phase 3 IBD trial but Amass has none. Kept
+    but flagged as unverified.
+
+============================================================================
+5. EXCLUSIONS (applied to every list before combining)
+============================================================================
+
+  - Co-medication drug classes (inherited from v1/v2): anaesthetic ion channels,
+    neurotransmitter receptors, antidepressant transporters, acid suppression
+    (ATP4A/B), anticoagulants, hormones, metabolic drugs (e.g. FDPS, XDH, AGTR1, HMGCR)
+    and chemotherapy machinery. A gene is exempt if its IBD genetics is at least 0.5.
+  - Supplements: VDR (vitamin D).
+  - NSAIDs: PTGS1, PTGS2 (see section 4).
+  - Never-targets: mitochondrial (MT-), ribosomal (RPL/RPS/MRPL/MRPS), immunoglobulin,
+    haemoglobin, unannotated loci (AC/AL/AP..., LINC, -AS) and non-coding RNA genes
+    (e.g. MIR4435-2HG, NEAT1, PVT1, which appeared in the knockout list).
+  - Dissociation-stress genes, as flagged by the DE pipeline (FOS, JUNB, SOCS3, EGR1,
+    HSPA6, ...). They get no DE credit, and are excluded unless IBD genetics is at least
+    0.5. In the data-gated list they also cannot pass the DE gate (section 8).
+  - Aminosalicylate (5-ASA) targets ALOX5 and PPARG are NOT excluded, because 5-ASA is
+    approved in UC and the scope is IBD. Their mesalamine credit is already down-weighted
+    to 0.3, because mesalamine's listed mechanisms are unrelated to each other. They rank
+    #663 and #190, outside the top 100.
+
+============================================================================
+6. PART 2: HOW THE LISTS WERE COMBINED
+============================================================================
+
+Script: scripts/combine_rankings.py
+
+6.1 Method: weighted reciprocal rank fusion (RRF)
+      score(gene) = sum over lists of  w_list / (60 + rank of gene in that list)
+
+    If a list does not contain the gene, that list adds 0. Being absent from a top-100
+    list therefore counts as "no vote", not as the worst possible rank. This matters
+    because the three top-100 lists cannot say anything about genes they didn't include.
+    The constant 60 is the standard choice; 20 and 100 were tested (section 7).
+
+    Earlier, during the CD stage, two alternatives were compared:
+      - Mean of percentile ranks. It rewarded genes that were moderately high everywhere
+        and buried validated targets that aren't differentially expressed. Its top 100
+        held only 1 of 8 approved CD targets.
+      - Robust rank aggregation (Kolde 2012). It is unweighted, so the duplicate v1 list
+        could not be down-weighted, and a single top DE rank was enough to put a gene
+        near the top. Without an extra rule, 21 DE-only genes entered its top 100.
+    You then chose RRF.
+
+6.2 Weights
+    These were set from Part 1 (how independent each list is), NOT from how well a list
+    recovers known targets, which would be circular.
+
+      list      weight   reason
+      prior      1.00    the only source of genetic and clinical evidence;
+                         independent of the atlas
+      de         0.40    independent of the prior (Spearman 0.18), but association only:
+                         a gene up in inflamed tissue can be a consequence rather than a cause
+      readme2    0.25    about 78% of its score repeats the prior's source or atlas DE;
+                         the weight is roughly the share that is new (the fine-tuned
+                         knockout boost, monocyte DE, specificity, druggability), about 22%
+      fm_ko      0.15    the only pure foundation-model list, but it behaves like noise;
+                         given only enough weight to break ties
+      v1         0.00    a direct function of prior + DE; would double-count both
+
+6.3 Disagreement rule (corroboration)
+    - One strong KNOWLEDGE line is enough: prior rank of 1,000 or better, i.e. an
+      approved or trial drug, or real IBD genetics. Validated targets such as TNF and
+      ITGB7 are barely differentially expressed but are proven in patients.
+    - One DATA line alone is not enough. A gene without prior support needs two
+      independent data analyses:
+        family A = DE or fm_ko (fm_ko's genes are DE candidates, so these two are not
+                   independent and count as one)
+        family B = readme2 (its own DE implementation plus the fine-tuned model)
+      Genes failing this are held out of the top 100. Strongly induced genes with no
+      genetic or clinical support are often downstream markers of inflammation rather
+      than drivers.
+    - Held back by this rule (rank they would otherwise have had): NAMPT (#86),
+      TYMP (#96), GBP1 (#106), NNMT (#113), FCGR3A (#115), CTSB (#119), CXCL6 (#122),
+      SLC2A3 (#129), HIF1A (#131), VMP1 (#132), FCGR1A (#139), TIMP1 (#140),
+      LILRA5 (#142), LAMP1 (#148).
+    - OSM, your example of a gene that is strong in one list and absent from others,
+      ranks low on its own. Its receptor OSMR carries that biology near the top.
+
+============================================================================
+7. RESULT A: Submission_1.csv (combined list, no data gate)
+============================================================================
+
+Files: Submission_1.csv (rank, gene), combined_all.csv (every gene with each list's rank,
+flags, prior score, RRF score and combined rank), validation.md, top100_evidence.csv,
+METHODS.md, rationale.md, rationale_appendix.md.
+
+Top 20: JAK2, JAK3, TYK2, TNF, OSMR, ITGA4, IL23A, IL2RA, CSF2RB, PDE4B, MAP3K8, MMP9,
+IL12B, JAK1, S1PR4, FCGR2A, IL10, ICAM1, ITGB7, CD40
+
+What it contains:
+  - 17 targets of approved IBD drugs and 20 more with Phase 3 drugs
+  - 66 genes with IBD genetics of at least 0.5
+  - 60 genes significantly up in inflamed fibroblasts or macrophages
+    (48 replicated in their strongest cell group)
+  - 40 genes on prior evidence only: 33 tested in DE but not up, and 7 too lowly
+    expressed in the focus cells to test (IL12A, S1PR5, TLR9, IL13, IL21, CXCR1, PDE4C)
+  - all 100 genes are measured in the h5ad file
+
+Excluded genes that would otherwise have been in the top 100 (rank they would have had):
+  VDR (42), FDPS (66), XDH (69), ATP4A (72), SOCS3 (76), PTGS2 (85), ATP4B (86),
+  AGTR1 (87)
+
+Validation:
+  Leave one ranking out (how many top-100 genes change):
+    drop prior 38, drop readme2 13, drop de 8, drop fm_ko 0;
+    adding v1 at weight 0.25 changes 3; using K = 20 or 100 changes 2-4.
+  Weight sensitivity (1,000 random draws each):
+    fully random weights: median overlap 75 of 100 (5th percentile 63, minimum 43)
+    each weight multiplied by 0.5-1.5: median 95 (5th percentile 86, minimum 80)
+    75 genes stay in the top 100 in at least 95% of draws
+  Recall. This is PARTLY CIRCULAR, because the prior is built from the same drug and
+  genetic evidence:
+    CD-approved targets (8): 6 in the top 20, 8 in the top 100
+    UC-approved S1PR1/S1PR5: 0 in the top 20, 2 in the top 100
+    CD risk genes (5): 3 in the top 100 (ATG16L1 #148 and IRGM #255 are genetics-only)
+    KEGG IBD pathway (66 genes): 18 in the top 100, against 1 for the DE baseline
+  data/reference_ibd_targets.txt does not exist, so that check was skipped.
+
+============================================================================
+8. RESULT B: de_gated/combined_top100.csv (data-gated list)
+============================================================================
+
+Why: you wanted every submitted gene to originate in the dataset, with prior knowledge
+used only as context.
+
+Command: python scripts/combine_rankings.py --de-gate   (outputs go to de_gated/)
+
+The gate: a gene may enter the top 100 only if it is significantly up (padj < 0.05,
+log2FC > 0) in inflamed Crohn's vs healthy in at least one fibroblast or macrophage group
+of our DESeq2. Replication across cohorts is not required to pass the gate. Stress genes
+cannot pass, because their induction is a tissue-handling artefact. Without that rule FOS
+would have entered at #67 on its genetic score (0.82) plus that artefactual signal.
+Ordering within the gate uses the same RRF weights and rules as above.
+
+Checks: 100 unique genes, ranks 1-100. All 100 are measured in the h5ad, all 100 are
+significantly up, none is a stress gene, and 77 are replicated in both cohorts in at
+least one cell group. 59 genes are shared with Submission_1: all 60 of its DE-supported
+genes except FOSL2, which is a stress gene.
+
+Top 20: JAK2, JAK3, TNF, OSMR, IL23A, IL2RA, CSF2RB, PDE4B, MAP3K8, MMP9, IL12B, JAK1,
+S1PR4, FCGR2A, IL10, ICAM1, CD40, NOD2, IL10RA, CD80
+
+What it contains:
+  - 7 targets of approved IBD drugs (JAK1, JAK2, JAK3, TNF, IL23A, IL12B, S1PR4), all
+    induced in inflamed focus cells
+  - 9 with Phase 3 drugs
+  - 77 genes with IBD genetics of at least 0.5
+  - genes that replace the 40 prior-only ones: data-supported genes such as IL6/IL6ST,
+    STAT4, CXCL10, CCR1, CCR5, LRRK2, CD28, CD226, INHBA, BIRC3, NFKBIZ and REL, plus about
+    16 genes with genetic support but no clear mechanism (e.g. PARK7, HELZ2, GALC, KSR1)
+  - only 2 genes are led by data alone: CXCL1 and CEBPB
+
+What it gives up: proven targets that are not induced at the RNA level in these cells:
+ITGA4/ITGB7 (vedolizumab), NR3C1 (steroids), DHFR (methotrexate), S1PR1/S1PR5, MADCAM1
+and CCR9. Because the hidden list draws on clinical evidence, hit recovery is expected
+to be lower than for Submission_1.
+
+Excluded genes that would otherwise have been in the top 100: VDR (28), PTGS2 (52),
+PTGS1 (71)
+
+Validation:
+  Leave one ranking out: drop prior 24, drop readme2 6, drop de 5, drop fm_ko 3;
+    adding v1 at weight 0.25 changes 6; using K = 20 or 100 changes 2.
+  Weight sensitivity: fully random weights, median 90 (5th percentile 77, minimum 59);
+    each weight multiplied by 0.5-1.5, median 97 (5th percentile 93, minimum 90);
+    84 genes stay in the top 100 in at least 95% of draws.
+  Recall (partly circular): CD-approved 4 of 8 (all 4 in the top 20); S1PR1/5 0 of 2;
+    CD risk genes 3 of 5; KEGG IBD pathway 14 of 66, against 1 for the DE baseline.
+
+The gated list is more stable than Submission_1. It depends less on any single input,
+because the gate fixes which genes are eligible.
+
+============================================================================
+9. PART 3: THE BIOLOGICAL RATIONALE
+============================================================================
+
+Each version has its own files:
+  rationale.md / de_gated/rationale.md
+      One paragraph of about 370-400 words, close to the brief's "about half a page". It
+      covers the five things the judges score: data use, model use, ranking logic, genes
+      avoided and an example target.
+  METHODS.md / de_gated/METHODS.md
+      One paragraph of biological rationale: the proven core targets, the mechanistic
+      themes and the evidence for each, the example target, the genes avoided, and the
+      limitations.
+  rationale_appendix.md (Submission_1 only)
+      Theme tables, novel picks, genes avoided, limitations, and a per-gene table with
+      rank, theme, strongest evidence, a one-line rationale, Ensembl ID and NCT IDs.
+  top100_evidence.csv / de_gated/top100_evidence.csv
+      The data behind every per-gene claim: prior components, best drug and stage, up to
+      2 Amass NCT IDs, DE cell group, log2FC, padj, replication, and the gene's rank in
+      each input.
+
+Example target: OSMR (#5 in Submission_1, #4 in the gated list). Everything below comes
+from our data:
+  - The ligand OSM is up 9-fold in inflamed macrophages (log2FC 3.2, padj 6e-10),
+    replicated in both cohorts.
+  - The receptor OSMR is up in inflamed fibroblasts (log2FC 0.86, padj 2e-11),
+    replicated, and is NOT up in macrophages.
+    Together this is a macrophage-to-fibroblast signal linking the two focus cell types.
+  - IBD genetics 0.73 (Open Targets).
+  - The anti-OSMR antibody vixarelimab is in a Phase 2 IBD trial (NCT06137183, from Amass).
+
+Mechanistic themes used (assigned by hand in scripts/top100_evidence.py):
+  JAK-STAT and cytokine-receptor signalling; IL-12/IL-23 axis and T-cell
+  differentiation; TNF superfamily and NF-kB; co-stimulation; leukocyte trafficking
+  (integrins, S1P, chemokines); innate microbial sensing, NOD2 and the IL-1 family;
+  IL-10 and TGF-beta regulation; epithelial barrier; tissue remodelling and fibrosis;
+  established small-molecule immunomodulator targets; and genetics-led genes with an
+  unclear mechanism.
+
+Rules followed: every number comes from the pipeline. Evidence IDs are Ensembl gene IDs
+(the Open Targets target ID) and NCT/registry IDs from the Amass trial pull. There are no
+PMIDs because no literature was retrieved. Mechanism statements not supported by our
+data are marked [unverified].
+
+============================================================================
+10. LIMITATIONS AND CAVEATS
+============================================================================
+
+  - Circularity. The hidden list is built from genetic, clinical and experimental
+    evidence, the same kinds of source as our prior. Recall of known targets therefore
+    partly measures agreement with Open Targets, not discovery.
+  - Weak foundation-model contribution. fm_ko behaved like noise, and dropping it
+    changes 0 genes in Submission_1 and 3 in the gated list. Foundation-model signal
+    enters mainly through readme2's fine-tuned knockout, which is only 10% of that list
+    and boost-only. Its own authors report AUC 0.55-0.58 for recovering known targets.
+  - Rank-only inputs. fm_ko, readme2 and v1 come without scores, so the fusion cannot
+    use their effect sizes.
+  - Missing drug links. TNFSF15/TL1A has no drug in our Open Targets or Amass data, so
+    it ranks on genetics alone. Other new biologics may be missing the same way. Amass
+    sometimes links one multi-arm trial to several drugs (e.g. NCT03885713 appears for
+    both tofacitinib and ustekinumab).
+  - CD/UC overlap. IBD genetics is the maximum over IBD, CD and UC, so UC-specific and
+    CD-specific loci are not told apart. The atlas is Crohn's terminal ileum only, so
+    UC-specific biology has no data support.
+  - DE caveats. DE shows association, not causation. Some "fibroblast" hits are immune
+    genes (IL7R, RUNX3, PRDM1) and may be immune RNA in fibroblast samples. Genes
+    expressed outside fibroblasts and macrophages get no data support.
+  - Judgement calls you may want to revisit: SOCS3 excluded as a stress gene even though
+    it may be a genuine JAK-STAT gene; S1P receptors kept in Submission_1 because they
+    are approved in UC; ELANE's Phase 3 call unverified; fibrosis is the thinnest theme
+    in both lists.
+
+============================================================================
+11. FILES AND HOW TO REPRODUCE
+============================================================================
+
+Scripts (in scripts/; uncommitted on main):
+  merge_prior_evidence.py, merge_prior_evidence_v2.py   copied unchanged from
+                                                        hdray/analysis (needed by prior_ibd.py)
+  prior_ibd.py          v2 prior + mis-link removal + NSAID exclusion
+  combine_inspect.py    Part 1 overlap and sanity checks
+  combine_rankings.py   RRF fusion, rules, exclusions, validation (--de-gate for list B)
+  top100_evidence.py    per-gene evidence table (--dir de_gated for list B)
+
+Run from the repo root with the venv active:
+  python scripts/prior_ibd.py
+  python scripts/combine_inspect.py
+  python scripts/combine_rankings.py                  # list A
+                                                      # (writes combined_top100.csv; we
+                                                      # renamed that file to Submission_1.csv)
+  python scripts/top100_evidence.py
+  python scripts/combine_rankings.py --de-gate        # list B -> de_gated/
+  python scripts/top100_evidence.py --dir results/combined/de_gated
+
+Note: running list A again recreates combined_top100.csv next to Submission_1.csv. Its
+contents are identical (checked).
+
+Output map (results/combined/):
+  inputs/                 copies of the three external lists plus their method notes
+  inspection/             Part 1 report and tables
+  prior_ibd/              the adjusted prior (all genes, components, exclusions)
+  Submission_1.csv        list A
+  combined_all.csv        list A: every gene, every rank, scores
+  validation.md           list A validation
+  top100_evidence.csv     list A per-gene evidence
+  METHODS.md, rationale.md, rationale_appendix.md    list A write-ups
+  de_gated/               list B: combined_top100.csv, combined_all.csv, validation.md,
+                          top100_evidence.csv, METHODS.md, rationale.md
+  EXPLANATION.txt         this file

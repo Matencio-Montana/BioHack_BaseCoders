@@ -1,7 +1,12 @@
 # Ranking v2: a seven-question target-discovery pipeline
 
-**Status:** design spec, not yet built. **Readers:** the team (and any agent) building submission 2.
-**Goal:** the same or better hit recovery as submission 1 (61.22, rank 1), produced by a **generic system** whose ranking logic comes from the data and the foundation models rather than from Open Targets or hand-written gene lists.
+**Status:** design spec plus a sprint plan (see "Sprint plan" at the end). **Readers:** the team, and any agent building submission 2.
+**Goal:** the same or better hit recovery as submission 1 (61.22, rank 1), produced by a **generic system** whose ranking logic comes from the data and the foundation models rather than from Open Targets or hand-written gene lists. Every gene keeps a readable answer to each of the seven questions.
+
+**Known facts (Sunday morning):**
+- **Submission 1** (the list actually scored) is `Submission_1_actually_submited.csv`. Its method (weighted RRF of prior, DE, J's list and the knockout, plus a corroboration rule) is described in `EXPLANATION.txt`.
+- **One submission is left;** the best of the two counts.
+- **Submission 1 found 28 hidden targets** (0.7 points each; the hidden list is about 50 genes). **97 of its 100 genes have human evidence H ≥ 0.5.**
 
 ## Why v2
 
@@ -30,7 +35,20 @@ The method serves the score. Rationale is where we lose the most points, but it 
 | Baseline | n/a | Beat the DE baseline (11.72) | Already far above |
 
 - **Submissions:** two in total, and the best one counts. A second submission can only help, so the safe floor is the submission-1 list with a better rationale.
-- **Deadline:** **Sunday 12:00 London time.** Every stage below has a time box, and the night plan at the end of this file overrides the full build when time is short.
+- **Deadline:** **Sunday 12:00 London time.** Every stage below has a time box, and the sprint plan at the end of this file overrides the full build when time is short.
+
+### Overlap control: anchor on submission 1 (binding)
+
+We cannot see which of submission 1's genes were the 28 hits, so every gene we swap out risks losing one. Interpretability is gained by **explaining** genes, not by changing many of them.
+
+1. **Open Targets stays.** The human-evidence block `H` (clinical, genetics, animal, literature from Open Targets and Amass) is the same kind of evidence the hidden list is built from. Dropping it would cost overlap.
+   - What changes is how it is used: generic rules instead of hand corrections (Q4), and an explicit split between what Open Targets says (`H`) and what our data and models add (`A`, Q1–Q3).
+2. **Membership is anchored.** The v2 top 100 starts from submission 1's 100 genes. A swap is allowed only when the incoming gene's v2 score beats the outgoing gene's by more than 0.05. Candidates:
+   - **Outgoing:** a gene among submission 1's 30 lowest v2 scores.
+   - **Incoming:** a gene outside submission 1 that is in the unconstrained v2 top 100 and passes Q4.
+   - **At most 10 swaps,** taken greedily, best gain first. The swaps and their reasons are listed in the Q7 report.
+3. **Order is free.** The final 100 are ordered by the v2 score: approved and Phase 3 targets first, then the data and models order the rest. This is where ranking quality (15 points) can rise with no overlap risk.
+4. **The unconstrained v2 list is still built and reported** for comparison. Last night's v2-lite shared only 77 genes with submission 1. Its proxies were equal (approved 18 vs 17, Phase 3+ 37 vs 37, genetics-only 51 vs 50, KEGG 17 vs 18), with a better approved NDCG (0.81 vs 0.73). Because 23 swaps is a blind risk on the hidden list, the anchored list is the default submission.
 
 ## Design rules (fixed before any result is seen)
 
@@ -119,7 +137,7 @@ eval/                            frozen evaluation sets, read only by q7
 | | |
 |---|---|
 | **Inputs** | J's `fm_scores.csv` and reports (389 genes, 2 screens), Devanshi's `score_knockouts.py` and `rank_perturbations.py`, Open Targets genetics |
-| **Helical budget** | 2.31 credits left |
+| **Helical budget** | Montana's account, about 30 credits left (J's credits and files are not needed) |
 
 **Methods**
 0. **Already built, reuse first** (`reports/helical/ASSETS.md`): a knockout screen with the within-CD fine-tuned model and zero-shot Geneformer.
@@ -172,10 +190,13 @@ eval/                            frozen evaluation sets, read only by q7
 **Model**
 - **Labels:** genes with `clinical` ≥ Phase 2 after the Q4 class rule. This is generic, computed from the config disease.
 - **Features:** everything from Q1 to Q4 **except** `clinical` itself, so the model must learn what a target looks like in the data.
-- **Learner:** an L2 logistic regression as the interpretable baseline, plus LightGBM in positive-unlabeled mode.
+- **Learner:** an L2 logistic regression (`C = 0.1`, balanced classes, standardised features).
   - 5-fold **cross-fitting**: each gene is scored by a model that never saw its label;
   - 20 seeds, giving a mean `p_target` and its spread.
-- **SHAP values per gene:** which question carries each gene.
+  - **LightGBM is reported only, not used:** with about 93 positives it overfit last night (out-of-fold AUROC 0.57 vs 0.84 for logistic). This was decided on training-label CV, not on evaluation sets.
+  - **CPU only:** the whole fit takes under 2 minutes; a GPU brings nothing at this size.
+- **Per-question contributions:** the logistic coefficients × standardised features, summed per question (Q1, Q2, Q3, Q4). This gives each gene a readable "which question carries it" breakdown; SHAP is optional.
+- **Sparse features:** bound `ko_z` before fitting (percentile among screened genes, 0 if not screened). As a raw z on 215 of 35k genes, its tiny negative coefficient crushed strongly screened genes (OSMR fell from rank 29 to 90 last night).
 
 **Final score** (weights set in the config before evaluation). The hidden list is built from genetic, clinical and experimental evidence, so all three enter explicitly through a human-evidence block `H`. The atlas and model block `A` modulates `H` and lets new genes in:
 
@@ -226,12 +247,18 @@ score = H · (0.8 + 0.4 · A)  +  0.3 · A · (1 − H)  −  0.2 · clinical_ne
 6. **Evidence cards:** one per top-100 gene, with each question's verdict and numbers.
 7. **Automatic example-target pick:** the highest-ranked gene with `clinical` < 0.5 that passes Q1 (disease state), Q2 (both contrasts), Q3 (`ko_z` > 2, not low power) and Q4 (tractable, no safety flag). Write the OSMR card as well. Note that J's knockout does not recover OSMR; say so and explain it (the ligand comes from another cell).
 
-**Decision rule for submitting** (set now). Compare the v2 list with the **submission-1 list** on three proxies:
+**Decision rule for submitting** (set now). Run `python src/ranking_v2/compare.py --submitted Submission_1_actually_submited.csv --v2 <list>` for the anchored list and for the unconstrained list. The proxies are:
 - recall@100 on regulatory-approved targets;
+- recall@100 on Phase 3+ targets;
 - recall@100 on genetics-only positives;
 - NDCG@100 on approved targets (proxy for ranking quality).
 
-Submit the v2 list only if it loses **at most 1 gene** on each recall and does not lower NDCG. Otherwise submit the **submission-1 list, at most lightly edited, with the new rationale**. Either way, the rationale gains, and the overlap cannot fall below the 61.22 that is already banked.
+The choice:
+1. **Default:** submit the **anchored list** if it loses at most 1 gene on each recall and does not lower NDCG. By construction it should, since it has at most 10 swaps and is reordered.
+2. **Unconstrained list:** submit it instead only if it **beats** the anchored list on at least two recalls and loses on none.
+3. **Otherwise:** submit submission 1's list, reordered by the v2 score with no swaps, plus the new rationale.
+
+Whichever list is chosen, the rationale gains, and the overlap stays close to the 28 hits already banked.
 
 ## Rationale outline (25 pts; one or two sentences per item)
 
@@ -243,40 +270,54 @@ Submit the v2 list only if it loses **at most 1 gene** on each recall and does n
 | Expression filter | Artefacts remove data credit only; class rule; negative clinical evidence; what the DE baseline ranked high and why it was dropped | Q2, Q4 |
 | Example target | The automatically picked card + OSMR | Q7 |
 
-## Build plan
+## Sprint plan (Sunday; overrides any earlier plan)
 
-| Step | Stage | Reuses | Suggested owner | Needs |
-|---|---|---|---|---|
-| 0 | `config.yaml`, `common.py`, freeze `eval/` | `src/ranking/31_validation_sets.py` | Montana | — |
-| 1 | Q2 | `src/ranking/10_*`, EDA tables | Montana | LIANA install |
-| 1 | Q4 | hdray's Open Targets / prior v2 scripts | hdray | Open Targets + ChEMBL APIs |
-| 1 | Q1 | EDA states, J's specificity | Montana / J | raw atlas, backed |
-| 2 | Q3 | J's `fm_*` scripts and outputs, Devanshi's scorer | J, Devanshi | **J pushes code and `biohack_out/`**; optional screen 3 |
-| 3 | Q5, Q6 | — | Montana / hdray | Q1–Q4 tables |
-| 4 | Q7 + rationale + video | hdray's sensitivity code, `top100_evidence.py` | all | — |
+**Hard stop: 11:15 London.** The team submits by 11:30 and records the video after. The machine clock is Paris time (London + 1 h): check `date` and convert. If a step overruns its box, take its fallback, note it in `PROGRESS_7Q.md`, and move on.
 
-Steps marked 1 run in parallel. Q3 can start from J's existing outputs with no new credits; screen 3 is optional and runs only once Q2's candidate rule is fixed.
+**Reuse, do not rewrite.** Last night's v2-lite code is on branch `montana/ranking-v2`. Bring each file over with `git checkout montana/ranking-v2 -- <path>`, then split its outputs per question. Its outputs on disk (`out/RankingV2/`) are still valid inputs.
 
-## Night plan: one person, about 8 h before the 12:00 deadline
+| File on `montana/ranking-v2` | Feeds |
+|---|---|
+| `src/ranking_v2/05_annotations.py` (ChEMBL ATC, Open Targets mechanisms, OmniPath ligand-receptor; cached in `out/RankingV2/cache/`) | Q2, Q4 |
+| `src/ranking_v2/10_features.py` (DE both contrasts, disease states by rule, CollecTRI/PROGENy, ligand-receptor, specificity, knockout) | Q1, Q2, Q3 |
+| `src/ranking_v2/15_human_evidence.py` (H with the ATC class rule, complex rule, IL-17 negative flag) | Q3 genetics, Q4 |
+| `src/ranking_v2/20_score.py` (cross-fitted logistic A, score formula) | Q5 |
+| `src/ranking_v2/30_select.py` (corroboration, expression filter, approved guarantee, MMR guard, themes) | Q5, Q6 |
+| `src/ranking_v2/40_report.py` (ablations, sensitivity, movement, cards) | Q7 |
+| `src/ranking_v2/compare.py` (decision rule; already on this branch) | Q7 |
+| `src/ranking_v2/helical/` + `reports/helical/` (already on this branch) | Q1, Q3 |
 
-This plan overrides the full build. It uses only files already on the lead's disk and needs no Helical credits.
+| London time | Step | Output | Fallback |
+|---|---|---|---|
+| T0 → +0:10 | Read this spec, `EXPLANATION.txt` and `reports/helical/ASSETS.md`; check out the files above | — | — |
+| +0:10 → +0:50 | **Q1–Q4 as four tables**, each with a readable score in [0, 1] and a pass/fail flag. Q1 = disease-state marker + specificity. Q2 = DE in both contrasts + regulators + ligand-receptor. Q3 = knockout percentile + genetics. Q4 = clinical after rules + artefact/expression flags. Bound `ko_z` as Q5 says | `out/pipeline/q1_gene.csv` … `q4_gene.csv` | reuse `features.csv` columns as they are |
+| +0:50 → +1:10 | **Q5:** the cross-fitted logistic model, the score formula, per-question contributions; **anchored selection** (≤ 10 swaps) and the unconstrained list | `out/pipeline/q5_scores.csv`, `submissions/submission_v2_anchored.csv`, `submissions/submission_v2_free.csv` | submission 1's list reordered by score, no swaps |
+| +1:10 → +1:25 | **Q6** theme counts; **Q7** comparisons with submission 1 (both lists), report, **Q1–Q7 card per top-100 gene**, example target (OSMR: Q1 F2 marker, Q2 both contrasts + OSM→OSMR, Q3 knockout z 6.7 + genetics 0.73, Q4 receptor with an antibody in trials) | `out/pipeline/report.md`, `reports/pipeline_7q/cards.csv` | cards for the top 30 only |
+| +1:25 → +1:40 | **Rationale** (≤ 450 words, structured by the seven questions) for the chosen list; update `MORNING.md` with the verdict and the exact files to submit | `reports/pipeline_7q/rationale.md` | adapt `reports/ranking_v2/rationale_v2.md` from branch `montana/ranking-v2` |
 
-- **Available locally:** `results/prior_evidence/v2/prior_targets_v2.csv`, `out/Ranking/*`, the EDA tables, `submissions/submission_v1_Montana.csv`, `submissions/submission_top100_v5_ot_finetuned_2screens_J.csv`.
-- **Not available until teammates wake:** J's `fm_scores.csv`, hdray's `results/combined/` and the Open Targets / Amass caches.
+**Out of scope today:**
+- LIANA (OmniPath pairs crossed with DE already give ligand-receptor);
+- a new knockout screen;
+- DE in non-focus compartments;
+- the `config.yaml` refactor (keep constants at the top of each script).
 
-| Time box | Work | Risk to overlap |
-|---|---|---|
-| 0:30 | Get the **submission-1 CSV** and its rationale (the list that scored 61.22). Check which IBD themes and approved targets it contains | none |
-| 2:00 | **Rationale v2** from existing evidence: EDA numbers, model benchmark from J's README (zero-shot vs fine-tuned, positive-control z, AUC 0.55–0.58), filter rules, OSMR card, 7-question structure | none |
-| 2:30 | **v2-lite list** in `src/ranking_v2/`: Q5 formula with `H` from `prior_targets_v2.csv`; `A` = cross-fitted logistic regression on the local features (DE both contrasts, replication, sub-state markers, PROGENy/CollecTRI from the EDA, J's knockout presence in the v5 list); Q6 guard and missing-category check | measured with the decision rule |
-| 1:00 | Q7 report: proxies vs submission 1, ablation, movement table, example-target card | none |
-| 1:00 | Buffer, then team review when teammates wake; final choice and submission **before 11:30** | n/a |
+Optional, only if ahead of schedule: scGPT embedding of the screen dataset `a4fc26b5` on Helical (about 0.65 credits), for a two-model knockout consensus.
 
-- **Out of scope tonight:** the ATC and stop-reason rules, LIANA, the third screen, other compartments, gene embeddings.
-- **In the rationale, the rules we did not build are described as limitations, not as features.**
+## How to launch (any Claude account on this PC)
 
-## Open items to settle before building
-- Which list scored 61.22? Probably `results/combined/combined_top100.csv` from `scripts/combine_rankings.py`. hdray should share it.
-- How many submissions remain?
-- J's code and outputs are not pushed: `bio_hack.py`, `fm_*.py`, `fm_scores.csv`, `all_scores_v5_*.csv`.
-- hdray's `results/opentargets/` and `results/amass/` caches are not on every machine. Amass is paid, so v2 must run on the cached files or on Open Targets alone.
+**Before launching:**
+1. Same PC, folder `D:\BioHack`, branch `montana/pipeline-7-questions` (`git checkout montana/pipeline-7-questions`).
+2. Auto mode on.
+3. Helical is needed only for the optional scGPT step. If you use it, run `/mcp` → `plugin:helical-platform:helical` → Authenticate with Montana's Helical account.
+
+**Launch line** (in a new conversation):
+
+> Exécute la section "Sprint plan" de prompts/ranking_v2_pipeline.md. Lis d'abord tout le fichier, EXPLANATION.txt et reports/helical/ASSETS.md. Heure limite 11:15 London.
+
+**Resume:** if `PROGRESS_7Q.md` exists at the repo root, continue from its "Next action". Update it before and after every step, and commit after each step on this branch. Never push to `main`, never submit, never invent a number.
+
+**Inputs that must exist on disk** (git-ignored, on Montana's PC):
+- `out/RankingV2/` (features, human evidence, cache, helical);
+- `out/Ranking/` (DE tables, validation sets);
+- `out/DataAnalysis/` (EDA tables and data);
+- `results/prior_evidence/v2/prior_targets_v2.csv`.
