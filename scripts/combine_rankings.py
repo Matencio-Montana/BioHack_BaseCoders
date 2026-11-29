@@ -36,6 +36,20 @@ Exclusions (every list, before fusion)
   never-targets (mito, ribo, Ig, Hb, unannotated loci, non-coding RNA genes);
   dissociation-stress genes (no DE credit; excluded unless IBD genetics >= 0.5).
 
+Optional steps (both OFF by default; without them the script gives Submission_1.csv exactly)
+  --ml-tail         ML tie-breakers for ranks 61-100. Input: ml_data_score.csv, a cross-validated
+                    classifier trained on single-cell features only (scripts/ml_score/; every gene is
+                    scored by models that never saw its label). Two extra lines join the fusion at
+                    weight 0.25 each, ONLY to choose and order ranks 61-100:
+                      ml  = top 10% ML genes that also have prior support (prior rank <= PRIOR_SUPPORT_MAX)
+                      exp = top 10% ML genes with experimental evidence (literature >= 0.9 or animal >= 0.7)
+                    Ranks 1-KEEP_HEAD are never changed. Phase 3+/approved targets (clinical >= 0.8)
+                    already in ranks 61-100 are never dropped.
+  --approved-first  move approved-drug targets (clinical >= 0.9) to the top; order otherwise unchanged.
+  With either flag the outputs go to their own folder (results/combined/ml_tail/,
+  ml_tail_approved_first/ or approved_first/), so results/combined/combined_all.csv, which
+  scripts/ligand_receptor.py reads to order its additions, is never overwritten.
+
 Outputs (results/combined/)
   combined_top100.csv   rank,gene (submission format)
   combined_all.csv      every gene: each list's rank, flags, prior score, RRF score, combined rank
@@ -61,6 +75,17 @@ N_DRAWS = 1000
 SEED = 0
 GATE = None   # set of allowed genes when --de-gate is used (None = no gate)
 
+# ---- optional steps (--ml-tail, --approved-first): tie-breakers for the lower ranks, approved targets first
+KEEP_HEAD = 60                               # ranks 1-60 come from the original fusion, untouched
+ML_TAIL_WEIGHTS = {"ml": 0.25, "exp": 0.25}  # extra lines, used only to choose/order ranks 61-100
+TAIL_WEIGHTS = {}                            # = ML_TAIL_WEIGHTS when --ml-tail is given
+ML_MIN_PCT = 0.90                            # a gene needs a top-10% ML score to be on those lines
+EXP_MIN_LIT, EXP_MIN_ANIMAL = 0.9, 0.7       # "experimental evidence" thresholds for the exp line
+PROTECT_CLIN = 0.8                           # Phase 3+/approved targets in ranks 61-100 always stay
+APPROVED_FIRST = False                       # True with --approved-first: approved-drug targets at the top
+APPROVED_CLIN = 0.9
+CLIN = {}                                    # symbol -> c_clinical, filled by load()
+
 CD_APPROVED = ["TNF", "IL12B", "IL23A", "ITGA4", "ITGB7", "JAK1", "NR3C1", "DHFR"]
 UC_APPROVED = ["S1PR1", "S1PR5"]
 CD_RISK = ["NOD2", "ATG16L1", "IRGM", "IL23R", "TNFSF15"]
@@ -71,6 +96,12 @@ NEVER = re.compile(
 
 
 # ----------------------------------------------------------------- inputs
+def ml_score_file():
+    """results/ is not in git, so the tracked copy in 'top 100s/' is the fallback."""
+    f = INP / "ml_data_score.csv"
+    return f if f.exists() else REPO / "top 100s" / "ml_data_score.csv"
+
+
 def raw_inputs():
     pr = pd.read_csv(RES / "combined/prior_ibd/prior_targets_ibd.csv", index_col="symbol")
     de = pd.read_csv(RES / "pseudobulk/baseline_ranked_all.csv").sort_values("rank")
@@ -78,6 +109,15 @@ def raw_inputs():
     for n, f in [("fm_ko", "model_top100.csv"), ("readme2", "geneformer_top100.csv"),
                  ("v1", "submission_v1_Montana.csv")]:
         lists[n] = pd.read_csv(INP / f).sort_values("rank").gene.tolist()
+    # two tie-breaker lines built from the ML data score (weight 0 in the main fusion)
+    if TAIL_WEIGHTS:
+        ml = pd.read_csv(ml_score_file()).drop_duplicates("gene").set_index("gene")["ml_score_pct"]
+        top_ml = ml[ml >= ML_MIN_PCT].sort_values(ascending=False)
+        sup = set(lists["prior"][:PRIOR_SUPPORT_MAX])
+        lit, ani = pr["c_literature"].fillna(0).to_dict(), pr["c_animal"].fillna(0).to_dict()
+        lists["ml"] = [g for g in top_ml.index if g in sup]
+        lists["exp"] = [g for g in top_ml.index
+                        if lit.get(g, 0) >= EXP_MIN_LIT or ani.get(g, 0) >= EXP_MIN_ANIMAL]
     return lists, pr, de
 
 
@@ -106,6 +146,7 @@ def load():
     R = {n: as_ranks(g, excl) for n, g in lists.items()}
     R["de"] = as_ranks([g for g in lists["de"] if g not in stress], excl)   # stress: no DE credit
     R_raw = {n: as_ranks(g) for n, g in lists.items()}
+    CLIN.update(pr["c_clinical"].fillna(0).to_dict())   # used by final_order()
     return R, R_raw, excl, pr
 
 
@@ -149,8 +190,27 @@ def ordered(score, t):
     return df.sort_values(["flag", "score"], ascending=[True, False]).index.tolist()
 
 
+def final_order(R, w, t, k=K, n=N_TOP):
+    """Fusion order, then (only if switched on):
+    1. ranks KEEP_HEAD+1..n are re-chosen with the tie-breaker lines added (TAIL_WEIGHTS);
+       Phase 3+/approved targets already there are kept;
+    2. approved-drug targets are moved to the top (order otherwise unchanged)."""
+    order = ordered(rrf(R, w, k), t)
+    if TAIL_WEIGHTS:
+        head = order[:KEEP_HEAD]
+        in_head = set(head)
+        cands = [g for g in ordered(rrf(R, {**w, **TAIL_WEIGHTS}, k), t) if g not in in_head]
+        keep = {g for g in order[KEEP_HEAD:n] if CLIN.get(g, 0) >= PROTECT_CLIN}
+        fill = [g for g in cands if g not in keep][:n - KEEP_HEAD - len(keep)]
+        chosen = keep | set(fill)
+        order = head + [g for g in cands if g in chosen] + [g for g in cands if g not in chosen]
+    if APPROVED_FIRST:
+        order = sorted(order[:n], key=lambda g: -int(CLIN.get(g, 0) >= APPROVED_CLIN)) + order[n:]
+    return order
+
+
 def top(R, w, t, k=K, n=N_TOP):
-    return ordered(rrf(R, w, k), t)[:n]
+    return final_order(R, w, t, k, n)[:n]
 
 
 # ----------------------------------------------------------------- validation helpers
@@ -174,8 +234,12 @@ def recall(lst, ref, cut):
 
 
 def main():
-    global GATE, OUT
+    global GATE, OUT, APPROVED_FIRST, TAIL_WEIGHTS
     ap = argparse.ArgumentParser()
+    ap.add_argument("--ml-tail", action="store_true",
+                    help="ML tie-breakers for ranks 61-100; outputs go to results/combined/ml_tail/")
+    ap.add_argument("--approved-first", action="store_true",
+                    help="move approved-drug targets (clinical >= 0.9) to the top")
     ap.add_argument("--de-gate", action="store_true",
                     help="only genes significantly up in inflamed focus cells may enter the top 100; "
                          "outputs go to results/combined/de_gated/")
@@ -184,15 +248,25 @@ def main():
         GATE = de_gate_genes()
         OUT = OUT / "de_gated"
         OUT.mkdir(parents=True, exist_ok=True)
+    if args.ml_tail:
+        TAIL_WEIGHTS = dict(ML_TAIL_WEIGHTS)
+    APPROVED_FIRST = args.approved_first
+    if TAIL_WEIGHTS or APPROVED_FIRST:
+        # own folder: results/combined/combined_all.csv (read by ligand_receptor.py) is never overwritten
+        OUT = OUT / "_".join((["ml_tail"] if TAIL_WEIGHTS else []) + (["approved_first"] if APPROVED_FIRST else []))
+        OUT.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(SEED)
     R, R_raw, excl, pr = load()
     t = support_table(R)
     score = rrf(R, WEIGHTS)
-    order = ordered(score, t)
+    order = final_order(R, WEIGHTS, t)
     top_main = order[:N_TOP]
     L = ["# Part 2 validation: weighted reciprocal rank fusion (IBD)"
          + (" with DE gate (sig. up in inflamed focus cells)" if GATE is not None else ""), "",
          "Weights: " + ", ".join(f"{n} {w}" for n, w in WEIGHTS.items()) + f"; K = {K}", ""]
+    if TAIL_WEIGHTS or APPROVED_FIRST:
+        L += [f"Tie-breakers for ranks {KEEP_HEAD + 1}-{N_TOP}: {TAIL_WEIGHTS or 'none'}; "
+              f"approved-drug targets first: {APPROVED_FIRST}", ""]
 
     # --- excluded genes that the fusion would otherwise put in the top 100
     t_raw = support_table(R_raw)
