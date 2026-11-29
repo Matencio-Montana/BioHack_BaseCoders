@@ -11,8 +11,8 @@ So we use donor-level pseudobulk DESeq2 (fibroblasts and four macrophage groups)
 
 **Model use.**
 - Geneformer fine-tuned on Helical with **within-Crohn's** labels, so the series confound cannot leak. Honest result: on 21 held-out donors, its embedding did not separate inflamed from uninflamed cells (AUC 0.51 in fibroblasts).
-- In-silico knockout of 219 rule-selected genes: in fibroblasts, 41 of 118 genes moved inflamed cells toward the uninflamed state with z > 2, against 0 of 15 matched null genes. Zero-shot Geneformer agrees (Spearman 0.64). In macrophages only 4 of 119 did, so the knockout enters as one feature of A, not as a verdict.
-- A cross-fitted logistic model learns target-likeness from 93 clinically validated genes. Out-of-fold AUROC is 0.85, and 0.86 on KEGG IBD genes never used as labels. LightGBM overfit (0.57) and was dropped.
+- In-silico knockout of 219 rule-selected genes: in fibroblasts, 41 of 118 genes moved inflamed cells toward the uninflamed state with z > 2, against 0 of 15 matched null genes. Zero-shot Geneformer agrees (Spearman 0.64). In macrophages only 4 of 119 did. The knockout is one feature of A, and the model gave it a slightly negative weight: knockout strength does not predict clinical success.
+- A cross-fitted logistic model learns target-likeness from 93 clinically validated genes. Out-of-fold AUROC is 0.84, and 0.86 on KEGG IBD genes never used as labels. LightGBM overfit (0.57) and was dropped.
 
 **Ranking logic.** `score = H·(0.8 + 0.4·A) + 0.3·A·(1 − H)`.
 - `H` is human evidence: clinical 0.9, genetics 0.8, animal and literature 0.2.
@@ -26,7 +26,7 @@ So we use donor-level pseudobulk DESeq2 (fibroblasts and four macrophage groups)
 - Genes undetected anywhere in the atlas and without genetics are dropped (MC2R).
 - Artefacts are excluded. IL17A/IL17RA are penalised, because blocking IL-17 worsened Crohn's.
 
-**Example: OSMR (rank 29).**
+**Example: OSMR (rank 90).**
 - Inflammatory monocytes and macrophages make OSM (*r* +0.65; +0.53 within Crohn's).
 - OSMR rises in fibroblasts from 31% to 51% of cells (*r* +0.60; +0.41 within Crohn's) and marks the inflammatory F2 state.
 - Genetics 0.73. Deleting OSMR moves inflamed fibroblasts toward the uninflamed state: z = 6.7, the 4th strongest of 118 genes.
