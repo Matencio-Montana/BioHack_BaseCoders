@@ -1,0 +1,13 @@
+<section id="data">
+<p class="eyebrow">DATA USE</p>
+<h2>Three traps in the atlas, three fixes</h2>
+<div class="row" style="align-items:stretch;">
+<div style="display:flex;flex-direction:column;gap:20px;flex:1;">
+<div class="card" style="--i:0"><p class="tag">SERIES CONFOUND · V = 0.94</p><p class="body">Healthy vs Crohn’s is almost a sample-series split. Every signal must also hold inflamed vs uninflamed Crohn’s, same series.</p></div>
+<div class="card" style="--i:1"><p class="tag">DONOR EFFECT ≈ 14× CONDITION</p><p class="body">Donor-level pseudobulk DESeq2, replicated in both cohorts; no cell-level p-values.</p></div>
+<div class="card" style="--i:2"><p class="tag">AMBIENT RNA, CELL MIX</p><p class="body">No expression credit for myeloid RNA in fibroblasts, stress genes or composition shifts.</p></div>
+</div>
+<img class="fig" src="/_blob/20005c249d9f2dce6a9df14e99483c3b" alt="Scatter of effects: Healthy vs inflamed on x, uninflamed vs inflamed Crohn's on y; points lie along the diagonal" style="width:760px;height:620px;object-fit:contain;">
+</div>
+<aside>The scatter compares each effect in the confounded contrast with the clean within-Crohn’s contrast. Points sit on the diagonal: the biology survives the confound check. 60 of 62 known-target effects keep their sign.</aside>
+</section>
