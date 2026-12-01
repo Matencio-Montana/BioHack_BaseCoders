@@ -1,0 +1,45 @@
+Data use:
+- Crohn's inflammation is sustained by a loop between macrophages and fibroblasts: macrophages release cytokines, and fibroblasts answer with chemokines that recruit more immune cells. We looked for genes that are switched on in these two cell types in inflamed tissue.
+- We ran donor-level pseudobulk DESeq2 on 343 donors (232 healthy, 111 Crohn's) in fibroblasts and four macrophage subtypes, adjusting for sex, age and cohort.
+- A gene counts as data-supported only if it is significantly up in inflamed tissue (padj < 0.05) in both the discovery and replication cohorts. 1,490 genes pass; 46 of our 100 are among them.
+- Ligand-receptor: a signal needs a sender and a receiver. We joined 4,567 known ligand-receptor pairs to the DESeq2 results, in both directions between macrophages and fibroblasts. A pair is strong if the ligand is up and replicated, the receptor is also up, and the score beats a permutation null (p < 0.05). 27 pairs are strong.
+- The analysis recovers known biology without being told: OSM -> OSMR ranks 3rd of 4,567 pairs (p = 0.002). Macrophage OSM acting on fibroblast OSMR is the pathway linked to anti-TNF non-response. CCL2 -> CCR2, the signal fibroblasts use to recruit monocytes, is also strong.
+
+Model use:
+- Geneformer knockout, zero-shot: we deleted each gene in inflamed cells and measured movement toward the healthy state, against 100 random genes (250 genes in fibroblasts, 496 in CD163-hi macrophages).
+- The model separated healthy from inflamed cells only weakly (AUC 0.635 and 0.578). Of our 100 genes, 32 were tested and only CXCL1 beat the random genes (z = 4.10, p = 0.029). CXCL1 is a fibroblast chemokine that recruits neutrophils, so the one hit is biologically sensible.
+- Geneformer fine-tuned on healthy vs inflamed cells separated the states better (0.77 fibroblasts, 0.63 macrophages). Its knockout score enters one input list at 10% weight and can only raise a gene.
+- ML score: classifiers trained on atlas features only (DE statistics, expression in 57 cell types, specificity) learn what known IBD targets look like in tissue. Each gene is scored by models that never saw its label. AUC for known drug targets is 0.74, against 0.66 for hand-set weights.
+- The models broke ties and confirmed one gene. They did not set the top of the list.
+
+Ranking logic:
+- Four lists are merged by weighted rank fusion: human genetic and clinical evidence (weight 1.0), DESeq2 (0.4), a composite list with the fine-tuned model (0.25) and the zero-shot knockout list (0.15). Human genetics leads because it is the only evidence of cause; expression shows where and when the gene acts.
+- Ranks 61-100 use the ML score as a tie-breaker; 9 genes changed. The genes it brought in are inflammatory effectors active in these cells: IL6 and TNFRSF1A (cytokine signalling into fibroblasts), CXCL10 and CCR5 (leukocyte recruitment), NLRP3 (the inflammasome that makes IL-1B in macrophages), STAT4 and ITGAL.
+- Four genes entered on ligand-receptor evidence (ranks 97-100). Each is itself up, replicated and specific to inflamed tissue:
+- OSM: the macrophage ligand of OSMR (#5); it drives fibroblasts to an inflammatory state.
+- ITGAV: an integrin on fibroblasts that activates latent TGF-beta, a route to fibrosis and strictures.
+- CCRL2: binds chemerin (RARRES2), which fibroblasts make, and helps recruit myeloid cells.
+- APOE: made by CD163-hi macrophages; a lipid-handling signal with IBD genetic support (0.59).
+- The list covers the main axes of IBD biology: leukocyte trafficking (20 genes), JAK-STAT and cytokine receptors (19), TNF and NF-kB (11), IL-12/IL-23 (10), innate sensing and IL-1 (10), IL-10 and TGF-beta (6), co-stimulation (4).
+- Evidence labels: data + human evidence (43), human evidence only (53), data only (CXCL1, STAT1, OSM), and NLRP3 (literature plus ML score).
+- Most human-evidence-only genes act in other cells, as expected: 34 are detected most elsewhere (CD3E in 93.5% of tissue-resident CD8+ T cells, IL23R in 86.0% of ILCs). Their drugs work on T cells or endothelium, so a fibroblast and macrophage atlas cannot confirm them.
+
+Genes avoided:
+- Mitochondrial, ribosomal, immunoglobulin, haemoglobin and non-coding RNA genes are excluded: they mark cell quality or ambient RNA, not disease. Dissociation-stress genes (FOS, JUN, SOCS3) get no expression credit, because tissue handling switches them on.
+- From the human-evidence table we removed drug targets with no IBD biology: neuro/anaesthetic ion channels (126), metabolic co-medication (94), chemotherapy machinery (28) and symptom-relief receptors (26). These drugs appear in IBD trials but do not treat inflammation.
+- IL13, IL21, CXCR1 and PDE4C were removed: detected in under 1% of inflamed fibroblasts and macrophages, with no approved or confirmed Phase 3 IBD drug. Approved targets made by rare cells (IL12A, S1PR5) were kept.
+
+Batch effect:
+- Two technical batches could mimic a disease signal: V3 bead chemistry (18 donors, 13 of them inflamed Crohn's and only 2 healthy) and one enzyme lot, SLBZ4589 (41 donors, which include all the V3 donors).
+- We re-ran DESeq2 in all five cell groups without those donors and judged genes by direction and effect size, since fewer donors means less power.
+- All 3,429 original hits stayed up in inflamed tissue, at least 99.5% kept half or more of their effect, and fold changes kept their order (Spearman 0.96-0.98).
+- None of our data-supported genes flipped sign or lost half its effect, including the four ligand-receptor additions; the weakest, NFKBIA, kept 51%.
+
+Example target: CD40 (#20):
+- CD40 is a co-stimulatory receptor on macrophages. When T cells engage it through CD40L, macrophages make IL-12, IL-23 and TNF, the cytokines that existing Crohn's drugs block one at a time.
+- Genetics: Open Targets genetic score 0.90.
+- Expression: the share of macrophages expressing it rises from 19.8% (healthy) to 26.2% (uninflamed Crohn's) and 34.4% (inflamed), so it tracks disease activity.
+- DESeq2 confirms it is up in CD163-hi macrophages (log2FC 0.90, padj 1.3 x 10^-6) in both cohorts and in 3 cell groups. Its partners CD80 (#24) and CD86 (#42) are also in the list.
+- The ML score, which uses no prior knowledge, puts it in the top 1% of 15,121 genes.
+- Knocking it out moved macrophages toward healthy, but not significantly (z = 0.80, p = 0.21).
+- Genetics, expression and the ML score agree, and the knockout points the same way without confirming it.
